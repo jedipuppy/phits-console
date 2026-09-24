@@ -305,7 +305,7 @@ def eps_to_png(paths, dpi=150):
         for p in paths:
             png = Path(p).with_suffix(".png")
             rr = subprocess.run([str(gs), "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop",
-                                 "-sDEVICE=png16m", f"-r{dpi}", "-o", str(png), str(p)],
+                                 "-sPAPERSIZE=a4", "-sDEVICE=png16m", f"-r{dpi}", "-o", str(png), str(p)],
                                 capture_output=True, text=True, timeout=120)
             out.append({"eps": Path(p).name, "png": png.name, "ok": rr.returncode == 0,
                         "rotated": False})

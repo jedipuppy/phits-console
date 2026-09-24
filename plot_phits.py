@@ -40,7 +40,9 @@ def eps_is_landscape(path):
 def eps2png(gs, eps, dpi=150):
     eps = Path(eps)
     png = eps.with_suffix(".png")
-    cmd = [gs, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop",
+    # ANGEL の eps は %%BoundingBox: (atend) なので EPSCrop が効かず、gs の既定用紙になる。
+    # Linux の既定は Letter で上端（回転後の右端）が切れるので、ANGEL と同じ A4 を指定する。
+    cmd = [gs, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dEPSCrop", "-sPAPERSIZE=a4",
            "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
            "-sDEVICE=png16m", f"-r{int(dpi)}", "-o", str(png), str(eps)]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)

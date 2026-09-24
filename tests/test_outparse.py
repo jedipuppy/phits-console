@@ -1,5 +1,6 @@
 """ANGEL 形式の .out パーサのテスト。PHITS の lecture 出力があればそれも読む。"""
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -63,7 +64,7 @@ class TestParse(unittest.TestCase):
         self.assertEqual(b["series"][1]["err"], [0.2])
 
     def test_lecture_outputs(self):
-        lec = Path("C:/phits/lecture")
+        lec = Path(os.environ.get("PHITSPATH") or "C:/phits") / "lecture"
         files = sorted(lec.rglob("*.out"))[:40] if lec.exists() else []
         if not files:
             self.skipTest("PHITS の lecture が見つかりません")

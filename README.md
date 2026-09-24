@@ -91,4 +91,4 @@ tests/                 python -m unittest discover -s tests
 - 斜めの軸を持つ円柱などは、キャンバスでは移動のみ。寸法は数値パネルで変える。
 - lattice / universe、DCHAIN、MPI には未対応。
 - `mesh = reg` の体積は形状単体の値（重なりで削られた分は考慮しない）。警告を出す。
-- Linux での動作は、配布版の `phits_lin` / `phits_omp_lin` の名前に合わせてあるが、実機ではまだ確認していない。
+- Linux は Ubuntu 26.04 ＋ PHITS 3.36（配布版の `phits_lin` / `phits_omp_lin`）、Ghostscript 10.06 で動作を確認した。
