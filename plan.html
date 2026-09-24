@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PHITS Console 計画書</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* corsika-simulation-console と同じトークン */
+:root{
+  --bg:#fbfbf9; --panel:#ffffff; --sunk:#f4f2ec;
+  --ink:#1a1a17; --ink-2:#55534c; --ink-3:#8a877e;
+  --rule:#e3e0d8; --rule-2:#efece4;
+  --accent:#0f5c8c; --accent-soft:#e8f1f7;
+  --ok:#1f6b3f; --ok-soft:#e6f2ea;
+  --warn:#8a5200; --warn-soft:#fcf1e0;
+  --bad:#a02a20; --bad-soft:#fbeae8;
+  --code-bg:#f4f2ec; --code-ink:#26241f;
+  --m-water:#9cc8e6; --m-pb:#8d8f96; --m-conc:#cdbf9f; --m-void:#f4f2ec;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"Noto Sans JP",-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;
+  --disp:"Zen Kaku Gothic New","Noto Sans JP",-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14140f; --panel:#1c1c17; --sunk:#22221b;
+    --ink:#eceae2; --ink-2:#b3afa3; --ink-3:#807c72;
+    --rule:#2e2e27; --rule-2:#26261f;
+    --accent:#6fb6e0; --accent-soft:#16303d;
+    --ok:#6cc48d; --ok-soft:#152a1e;
+    --warn:#e0a860; --warn-soft:#2e2415;
+    --bad:#e88a80; --bad-soft:#331c19;
+    --code-bg:#22221b; --code-ink:#e2dfd5;
+    --m-water:#2f5a78; --m-pb:#5b5d63; --m-conc:#6b6048; --m-void:#22221b;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14140f; --panel:#1c1c17; --sunk:#22221b;
+  --ink:#eceae2; --ink-2:#b3afa3; --ink-3:#807c72;
+  --rule:#2e2e27; --rule-2:#26261f;
+  --accent:#6fb6e0; --accent-soft:#16303d;
+  --ok:#6cc48d; --ok-soft:#152a1e;
+  --warn:#e0a860; --warn-soft:#2e2415;
+  --bad:#e88a80; --bad-soft:#331c19;
+  --code-bg:#22221b; --code-ink:#e2dfd5;
+  --m-water:#2f5a78; --m-pb:#5b5d63; --m-conc:#6b6048; --m-void:#22221b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.8;padding:0 16px 64px}
+.wrap{max-width:1000px;margin:0 auto}
+h1,h2,h3{margin:0;line-height:1.35;text-wrap:balance}
+h1{font-family:var(--disp);font-weight:900;font-size:clamp(24px,4vw,34px);letter-spacing:-.01em}
+h2{font-family:var(--disp);font-weight:700;font-size:21px;margin:0 0 14px;display:flex;gap:12px;align-items:baseline}
+h2 .n{font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.06em}
+h3{font-family:var(--disp);font-weight:700;font-size:16px;margin:22px 0 8px}
+p{margin:0 0 12px}
+ul{margin:0 0 12px;padding-left:1.3em}
+li{margin:2px 0}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);color:var(--code-ink);padding:.08em .4em;border-radius:4px;overflow-wrap:anywhere}
+pre{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:8px;overflow-x:auto;margin:0 0 14px}
+a{color:var(--accent)}
+.muted{color:var(--ink-3)}
+.kicker{font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+header.top{padding:28px 0 20px;border-bottom:1px solid var(--rule);margin-bottom:28px;display:flex;flex-direction:column;gap:8px}
+.lede{color:var(--ink-2);max-width:62ch;margin:6px 0 0}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pill{font-family:var(--mono);font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--rule);background:var(--panel);color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
+nav.toc{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px 18px;margin-bottom:32px}
+nav.toc ol{margin:0;padding-left:1.4em;columns:2;column-gap:32px;font-size:14px}
+section{margin:0 0 44px;scroll-margin-top:16px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px 18px;margin:0 0 14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card h3{margin-top:0}
+.decision{border-left:3px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 8px 8px 0;margin:0 0 14px}
+.decision b{font-family:var(--disp)}
+.note{border-left:3px solid var(--warn);background:var(--warn-soft);padding:10px 14px;border-radius:0 8px 8px 0;margin:0 0 14px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:0 0 14px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-family:var(--disp);font-weight:700;color:var(--ink-2);font-size:13px;background:var(--sunk)}
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:10px;margin:0 0 14px}
+.tbl table{margin:0}
+.tbl tr:last-child td{border-bottom:none}
+td.ph{font-family:var(--mono);font-weight:600;color:var(--accent);white-space:nowrap}
+figure{margin:0 0 16px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:13px;color:var(--ink-3);margin-top:8px}
+svg text{font-family:var(--sans);fill:var(--ink)}
+svg .mono{font-family:var(--mono)}
+svg .box{fill:var(--panel);stroke:var(--rule);stroke-width:1.5}
+svg .box.acc{stroke:var(--accent);fill:var(--accent-soft)}
+svg .sunk{fill:var(--sunk);stroke:var(--rule)}
+svg .ln{stroke:var(--ink-3);stroke-width:1.5;fill:none}
+svg .ln.acc{stroke:var(--accent)}
+svg .sub{fill:var(--ink-3);font-size:11px}
+svg .ahead{fill:var(--ink-3)}
+svg .ahead.acc{fill:var(--accent)}
+.check li{list-style:none;position:relative}
+.check{padding-left:1.1em}
+.check li::before{content:"";position:absolute;left:-1.1em;top:.6em;width:8px;height:8px;border:1.5px solid var(--accent);border-radius:2px}
+footer{border-top:1px solid var(--rule);padding-top:16px;color:var(--ink-3);font-size:13px}
+@media (max-width:720px){
+  .grid2,.grid3{grid-template-columns:1fr}
+  nav.toc ol{columns:1}
+  body{font-size:14.5px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <span class="kicker">PHITS Simulation Console · Plan v0.1 · 2026-09-23</span>
+  <h1>PHITS シミュレーション・コンソール 計画書</h1>
+  <p class="lede">ブラウザで設定を選び、ジオメトリを描き、そのまま PHITS を走らせて出力画像を確認する。<code>corsika-simulation-console</code> の設計をベースに、PHITS 向けの入力ファイル生成とインタラクティブなジオメトリ描画ツールを加える。</p>
+  <div class="pills">
+    <span class="pill">Python 標準ライブラリ server</span>
+    <span class="pill">Vanilla JS・ビルド不要</span>
+    <span class="pill">Windows / Linux</span>
+    <span class="pill">2D 断面描画 + 3D プレビュー</span>
+    <span class="pill">ANGEL + Python 図</span>
+  </div>
+</header>
+
+<section id="status" style="margin-bottom:28px">
+  <h2><span class="n">00</span>実装状況（2026-09-23）</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Phase</th><th>状態</th><th>メモ</th></tr></thead>
+    <tbody>
+      <tr><td class="ph">P0–P5</td><td>実装済み</td><td>サーバ、入力生成、キュー、ANGEL png、フォーム、2D エディタ、3D プレビュー、PHITS によるジオメトリ確認（3D は断面で切り欠き）、対話プロット、matplotlib、スイープ、比較。Windows で 5 つのプリセットを実行して確認済み</td></tr>
+      <tr><td class="ph">P6</td><td>一部</td><td>Linux: 配布物の実行ファイル名は <code>phits_lin</code> / <code>phits_omp_lin</code>（確定）。ジョブ管理（起動・中止・進捗）は WSL で確認済み。同梱の <code>phits_lin</code> は glibc 2.38 以上が必要で、手元の WSL（Ubuntu 22.04）では PHITS 本体は動かせていない</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">わかったこと: 進捗は標準出力の <code>bat[ n ] ncas = …</code> 行から読む。PHITS は入力エラーでも終了コード 0 を返すので、ログの Error 行と完了バッチ数で成否を判定する。ANGEL の eps は横向きなので png 化のときに回転する。ANGEL の HSB の色相は標準 HSV と並びが違う（赤 1.0 → 青 0.2）。</p>
+</section>
+
+<nav class="toc" aria-label="目次">
+  <ol>
+    <li><a href="#goals">目的とスコープ</a></li>
+    <li><a href="#decisions">決定事項</a></li>
+    <li><a href="#arch">アーキテクチャ</a></li>
+    <li><a href="#platform">Windows / Linux 対応</a></li>
+    <li><a href="#model">プロジェクトデータモデル</a></li>
+    <li><a href="#inpgen">入力ファイル生成</a></li>
+    <li><a href="#geom">ジオメトリ描画ツール</a></li>
+    <li><a href="#settings">設定フォームとプリセット</a></li>
+    <li><a href="#output">出力と画像生成</a></li>
+    <li><a href="#layout">画面レイアウト</a></li>
+    <li><a href="#files">ディレクトリ構成と API</a></li>
+    <li><a href="#milestones">マイルストーン</a></li>
+    <li><a href="#risks">リスクと未確定事項</a></li>
+    <li><a href="#verify">検証計画</a></li>
+  </ol>
+</nav>
+
+<section id="goals">
+  <h2><span class="n">01</span>目的とスコープ</h2>
+  <p>「いろいろな値を変えながら何度もシミュレーションし、そのたびに出力画像を見る」ことに特化したローカル用コンソール。PHITS の入力ファイルを手で書かなくても、主要な計算を組み立てて実行・比較できる状態をゴールにする。</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>v1 でやること</h3>
+      <ul>
+        <li>陽子・中性子・光子・電子・重イオンのビーム源／面線源／体積線源</li>
+        <li>マクロボディ（RPP / SPH / RCC / TRC / BOX / ELL）によるジオメトリをドローイングツールで作成</li>
+        <li>T-Track / T-Deposit / T-Cross / T-Gshow / T-3Dshow</li>
+        <li>ANGEL 画像（eps → png）と Python による対話的な図</li>
+        <li>実行履歴、メモ・タグ、複数ランの比較、パラメータスイープ</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>v1 でやらないこと</h3>
+      <ul>
+        <li>lattice / universe（<code>LAT</code>, <code>FILL</code>）による繰り返し構造</li>
+        <li>DCHAIN 連携、MPI 並列（OpenMP のみ対応）</li>
+        <li>CAD / ボクセル / 四面体メッシュの取り込み</li>
+        <li>任意の二次曲面（SQ / GQ）や torus の描画編集</li>
+        <li>外部公開（127.0.0.1 限定。corsika 版と同じ方針）</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2><span class="n">02</span>決定事項</h2>
+  <div class="decision"><b>ジオメトリ：</b>2D 断面（XZ / XY / YZ）上で描き、Three.js の 3D プレビューを同期表示する。</div>
+  <div class="decision"><b>出力画像：</b>PHITS 純正の ANGEL 図（<code>epsout=1</code> → Ghostscript で png 化）と、<code>.out</code> を Python で解析した図（ブラウザ内インタラクティブ表示＋matplotlib）の両方を出す。</div>
+  <div class="decision"><b>技術構成：</b>corsika コンソールを踏襲（Python 標準ライブラリのサーバ＋ビルド不要の Vanilla JS）。Windows と Linux の両方で動かす。</div>
+</section>
+
+<section id="arch">
+  <h2><span class="n">03</span>アーキテクチャ</h2>
+  <p>サーバの骨格（ルーティング、<code>job.json</code> と <code>run.log</code> によるジョブ管理、FIFO キュー、オフセット付きログポーリング、プリセット、履歴、比較）は corsika 版をほぼそのまま流用する。大きく変わるのは <b>入力の渡し方</b>。CORSIKA はコマンドライン引数だったが、PHITS は入力ファイルを書く。</p>
+  <figure>
+    <svg viewBox="0 0 960 330" role="img" aria-label="ブラウザからサーバ、入力生成、PHITS、画像生成、ギャラリーへのデータの流れ">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahead" d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahead acc" d="M0,0 L10,5 L0,10 z"/></marker>
+      </defs>
+      <!-- browser -->
+      <rect class="box" x="10" y="20" width="200" height="290" rx="10"/>
+      <text x="26" y="46" font-weight="700">ブラウザ</text>
+      <text class="sub" x="26" y="64">index.html + app.js</text>
+      <rect class="sunk" x="26" y="80" width="168" height="40" rx="6"/><text x="38" y="105" font-size="13">設定フォーム</text>
+      <rect class="box acc" x="26" y="130" width="168" height="40" rx="6"/><text x="38" y="155" font-size="13">ジオメトリ描画 2D/3D</text>
+      <rect class="sunk" x="26" y="180" width="168" height="40" rx="6"/><text x="38" y="205" font-size="13">入力プレビュー・ログ</text>
+      <rect class="sunk" x="26" y="230" width="168" height="60" rx="6"/><text x="38" y="255" font-size="13">ギャラリー・比較</text><text class="sub" x="38" y="274">png / 対話ヒートマップ</text>
+      <!-- server -->
+      <rect class="box" x="290" y="20" width="220" height="290" rx="10"/>
+      <text x="306" y="46" font-weight="700">server.py</text>
+      <text class="sub" x="306" y="64">127.0.0.1:8766 · stdlib</text>
+      <rect class="box acc" x="306" y="80" width="188" height="44" rx="6"/><text x="318" y="100" font-size="13">inpgen.py</text><text class="sub" x="318" y="116">JSON 検証 → phits.inp</text>
+      <rect class="sunk" x="306" y="134" width="188" height="44" rx="6"/><text x="318" y="154" font-size="13">jobs.py</text><text class="sub" x="318" y="170">キュー・起動・キャンセル</text>
+      <rect class="sunk" x="306" y="188" width="188" height="44" rx="6"/><text x="318" y="208" font-size="13">platform_.py</text><text class="sub" x="318" y="224">Win / Linux 差分吸収</text>
+      <rect class="sunk" x="306" y="242" width="188" height="52" rx="6"/><text x="318" y="262" font-size="13">outparse.py / plots.py</text><text class="sub" x="318" y="280">.out 解析・matplotlib</text>
+      <!-- phits -->
+      <rect class="box" x="590" y="60" width="160" height="100" rx="10"/>
+      <text x="606" y="88" font-weight="700">PHITS</text>
+      <text class="sub mono" x="606" y="108">phits_win.exe</text>
+      <text class="sub mono" x="606" y="124">phits_Lin*</text>
+      <text class="sub" x="606" y="144">stdin: file=phits.inp</text>
+      <!-- outputs -->
+      <rect class="box" x="790" y="30" width="160" height="60" rx="10"/>
+      <text x="806" y="56" font-size="13" font-weight="700">*.out / _err.out</text><text class="sub" x="806" y="75">タリー数値</text>
+      <rect class="box" x="790" y="110" width="160" height="60" rx="10"/>
+      <text x="806" y="136" font-size="13" font-weight="700">*.eps (ANGEL)</text><text class="sub" x="806" y="155">epsout=1</text>
+      <rect class="box acc" x="790" y="210" width="160" height="60" rx="10"/>
+      <text x="806" y="236" font-size="13" font-weight="700">Ghostscript</text><text class="sub" x="806" y="255">eps → png</text>
+      <!-- arrows -->
+      <path class="ln acc" d="M194 150 H300" marker-end="url(#ara)"/>
+      <text class="sub" x="212" y="142">project JSON</text>
+      <path class="ln" d="M300 110 H204" marker-end="url(#ar)"/>
+      <text class="sub" x="222" y="102">入力プレビュー</text>
+      <path class="ln acc" d="M494 156 H560 V110 H584" marker-end="url(#ara)"/>
+      <path class="ln" d="M750 90 H770 V60 H784" marker-end="url(#ar)"/>
+      <path class="ln" d="M750 130 H784" marker-end="url(#ar)"/>
+      <path class="ln" d="M870 170 V204" marker-end="url(#ar)"/>
+      <path class="ln" d="M950 60 H956 V300 H520 V268 H500" marker-end="url(#ar)"/>
+      <path class="ln" d="M790 240 H540 V282 H500" marker-end="url(#ar)"/>
+      <path class="ln" d="M300 270 H204" marker-end="url(#ar)"/>
+      <text class="sub" x="214" y="262">png / JSON</text>
+    </svg>
+    <figcaption>クライアントは自由記述の入力テキストを送らない。構造化された project JSON をサーバが許可リストで検証し、入力ファイルを生成する。</figcaption>
+  </figure>
+  <div class="grid2">
+    <div class="card">
+      <h3>corsika 版から流用する部分</h3>
+      <ul>
+        <li><code>ThreadingHTTPServer</code> + 正規表現ルーティング、JSON API、エラーの HTTP ステータス変換</li>
+        <li><code>runs/&lt;name&gt;/job.json</code>（アトミック書き込み）と <code>run.log</code></li>
+        <li><code>MAX_CONCURRENT</code> 付き FIFO キュー、待機スレッド、再起動時の状態推定</li>
+        <li><code>/log?offset=N</code> ポーリング、<code>/api/env</code> のステータスピル</li>
+        <li>プリセット、バッチ（seed 違い）、再実行、メモ・タグ、tar.gz ダウンロード、削除確認</li>
+        <li><code>options.js</code> とサーバの許可リストを対にする方式</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>PHITS 用に新しく作る部分</h3>
+      <ul>
+        <li><code>inpgen.py</code>：project JSON → <code>phits.inp</code>（<code>build_argv</code> の置き換え）</li>
+        <li><code>POST /api/preview</code>：入力ファイルのライブプレビュー（300 ms デバウンス）。生成ロジックはサーバ側の 1 か所だけ</li>
+        <li>ジオメトリ描画ツール（2D キャンバス + Three.js）</li>
+        <li>ANGEL eps の png 化、<code>.out</code> パーサ、ブラウザ内プロット</li>
+        <li>PHITS による「ジオメトリ確認」専用の短時間ラン</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="platform">
+  <h2><span class="n">04</span>Windows / Linux 対応</h2>
+  <p>OS 依存の処理はすべて <code>phitscon/platform_.py</code> に集め、他のモジュールは OS を意識しない。パスはすべて <code>pathlib</code> で扱う。</p>
+  <div class="tbl"><table>
+    <thead><tr><th>項目</th><th>Windows</th><th>Linux</th></tr></thead>
+    <tbody>
+      <tr><td>PHITS 実行ファイル</td><td><code>%PHITSPATH%\bin\phits_win.exe</code><br><code>phits_openmp_win.exe</code></td><td><code>$PHITSPATH/bin/phits_Lin*</code> を glob で自動検出（config で上書き可）</td></tr>
+      <tr><td>起動方法</td><td colspan="2">ジョブフォルダを <code>cwd</code> にして、stdin に <code>file=phits.inp</code> を渡す（<code>phits.bat</code> と同じ方式）。<code>shell=False</code>。OpenMP のスレッド数は <code>OMP_NUM_THREADS</code></td></tr>
+      <tr><td>キャンセル</td><td><code>CREATE_NEW_PROCESS_GROUP</code> で起動し <code>taskkill /T /F /PID</code></td><td><code>start_new_session=True</code> で起動し <code>killpg</code>（SIGTERM → 5 秒後に SIGKILL）</td></tr>
+      <tr><td>生存確認</td><td><code>tasklist /FI "PID eq N"</code></td><td><code>os.kill(pid, 0)</code></td></tr>
+      <tr><td>Ghostscript</td><td><code>gswin64c</code>（PATH または config）</td><td><code>gs</code></td></tr>
+      <tr><td>データパス</td><td colspan="2"><code>file(1)</code> に PHITSPATH を明示して出力（環境変数 <code>PHITSPATH</code> を優先し、なければ config）</td></tr>
+    </tbody>
+  </table></div>
+  <pre>// config.json（config.example.json をコピーして編集）
+{
+  "phits_path": "C:/phits",          // Linux 例: "/opt/phits"
+  "phits_exe": null,                 // null なら自動検出
+  "runs_dir": "./runs",
+  "ghostscript": null,               // null なら gswin64c / gs を探索
+  "plot_python": null,               // null ならサーバと同じ Python
+  "max_concurrent": 2,
+  "omp_threads": 4,
+  "port": 8766
+}</pre>
+  <p><code>/api/env</code> は、PHITS 実行ファイル、データライブラリ（<code>XS/</code>）、Ghostscript、matplotlib/numpy、PHITS のバージョンを確認し、ヘッダのピルに表示する。見つからない項目があっても、入力ファイル生成器としては動くようにする（corsika 版のオフラインモードと同じ）。</p>
+</section>
+
+<section id="model">
+  <h2><span class="n">05</span>プロジェクトデータモデル</h2>
+  <p>UI の状態は 1 つの project JSON にまとめる。保存・プリセット・再実行・スイープはすべてこの JSON を単位にする。各ランのフォルダにも <code>project.json</code> を保存し、再現性を確保する。</p>
+<pre>{
+  "title": "Bragg peak in water",
+  "parameters": { "maxcas": 1000, "maxbch": 10, "negs": -1, "emin_neutron": 1e-10, "rseed": 0, "omp": 4 },
+  "sources": [ { "s_type": 1, "proj": "proton", "e0": 150, "dir": 1.0,
+                 "x0": 0, "y0": 0, "r0": 0.5, "z0": -20.001, "z1": -20.001 } ],
+  "materials": [ { "id": 1, "lib": "water" }, { "id": 2, "lib": "custom", "comp": [["Pb", 1]], "density": 11.35 } ],
+  "bodies": [
+    { "id": "b1", "name": "phantom", "type": "RPP", "p": [-15,15,-15,15,-20,20], "mat": 1, "density": 1.0, "color": "#9cc8e6" },
+    { "id": "b2", "name": "insert",  "type": "RCC", "p": [0,0,0, 0,0,5, 2],      "mat": 2, "density": 11.35 }
+  ],
+  "tallies": [
+    { "type": "t-track",   "mesh": "xyz", "axis": "xz", "part": "all", "auto_range": true, "gshow": 3, "epsout": 1 },
+    { "type": "t-deposit", "mesh": "xyz", "axis": "z",  "unit": 1, "output": "dose" }
+  ],
+  "world": { "auto": true, "margin": 10 }
+}</pre>
+  <ul>
+    <li><b>bodies の配列順 ＝ 描画の優先度</b>（後ろにある body が前面）。レイヤーパネルのドラッグで並べ替える。</li>
+    <li><b>材料ライブラリ</b>（約 15 種、密度付き）：水、空気、コンクリート、Pb、Fe、Al、Cu、W、ポリエチレン、PMMA、Si、NaI、軟組織、骨、ホウ素入りポリエチレン。組成は PHITS の sample・recommendation から引用し、出典を <code>materials.js</code> のコメントに残す。</li>
+    <li>粒子名の選択肢は PHITS の <code>proj</code> で使える名前（proton, neutron, photon, electron, positron, alpha, deuteron, triton, 3he, 12C などの核種表記）に限る。</li>
+  </ul>
+</section>
+
+<section id="inpgen">
+  <h2><span class="n">06</span>入力ファイル生成（inpgen.py）</h2>
+  <h3>セル自動生成：「後から描いたものが上に来る」ルール</h3>
+  <p>ユーザーはセルの論理式を書かない。body を重ねて描くと、描画順（画家のアルゴリズム）に従ってセルが決まる。</p>
+  <div class="grid2">
+    <figure>
+      <svg viewBox="0 0 300 200" role="img" aria-label="水の直方体の中に鉛の円柱が重なっている例">
+        <rect x="10" y="10" width="280" height="180" rx="4" fill="var(--m-void)" stroke="var(--ink-3)" stroke-dasharray="4 3"/>
+        <text class="sub" x="18" y="28">W（world RPP）</text>
+        <rect x="50" y="45" width="200" height="120" fill="var(--m-water)" stroke="var(--ink-2)"/>
+        <text x="60" y="64" font-size="12">S1: RPP 水</text>
+        <rect x="130" y="80" width="60" height="50" fill="var(--m-pb)" stroke="var(--ink-2)"/>
+        <text x="136" y="110" font-size="12">S2: Pb</text>
+      </svg>
+      <figcaption>S1 を先に描き、S2 を後から重ねた例。</figcaption>
+    </figure>
+<pre style="align-self:start">[ Surface ]
+  1  RPP  -15 15 -15 15 -20 20
+  2  RCC  0 0 -2.5  0 0 5  2
+999  RPP  -25 25 -25 25 -30 30
+
+[ Cell ]
+ 101   1  -1.0    -1  2
+ 102   2  -11.35  -2
+ 900   0         -999  1  2
+ 901  -1          999</pre>
+  </div>
+  <ul>
+    <li>body <i>i</i> のセル：<code>-S<sub>i</sub></code> に、<i>i</i> より後ろにあり外接直方体が重なる各 body <i>j</i> の <code>+S<sub>j</sub></code> を AND で連結する（重ならないものは省いて式を短くする）。</li>
+    <li>内部真空：<code>-W</code> と全 body の <code>+S</code>。外部真空：<code>W</code>。world RPP は全 body・線源・タリー範囲の外接直方体にマージンを足して自動で決める。</li>
+    <li>2D キャンバスの塗り分けも同じ内外判定と優先ルールで計算するので、<b>画面に描いた形がそのまま PHITS のジオメトリになる</b>。</li>
+  </ul>
+  <h3>生成ルール（<code>C:\phits\manual\forAI\crucial_notice_forAI.txt</code> に準拠）</h3>
+  <ul>
+    <li>書式は <code>lecture/basic/lec01/lec01.inp</code> に合わせる：各行に <code>#</code> で説明コメントを付け、読める入力ファイルにする（ユーザーが PHITS を学ぶ教材にもなる）。</li>
+    <li>[Parameters] [Source] [Material] [Surface] [Cell] と少なくとも 1 つの [T-Track] を必ず出力する。</li>
+    <li>[Cell] と [Surface] には <code>#</code> や <code>c</code> のコメントを使わず、<code>$</code> だけを使う。</li>
+    <li>線源の位置が面にちょうど乗る場合は 0.001 cm ずらす。</li>
+    <li>タリーの xmin〜zmax は、自動モードではジオメトリ全体を覆う範囲にする。</li>
+    <li>[T-3Dshow] はユーザーが有効にしたときだけ出力する。</li>
+    <li>数値は型・範囲・有限値かどうかを検証し、ファイル名は許可したパターンだけにする（<code>file=</code> による任意パスへの書き込みを防ぐ）。</li>
+  </ul>
+</section>
+
+<section id="geom">
+  <h2><span class="n">07</span>ジオメトリ描画ツール</h2>
+  <p>このコンソールの中心となる機能。断面図の上で直接図形を描き、ハンドルで寸法を変え、数値パネルで正確な値を入れる。</p>
+  <figure>
+    <svg viewBox="0 0 960 400" role="img" aria-label="ジオメトリエディタの画面構成：ツールバー、断面キャンバス、3Dプレビュー、プロパティパネル、レイヤーリスト">
+      <rect class="box" x="10" y="10" width="940" height="380" rx="10"/>
+      <!-- toolbar -->
+      <rect class="sunk" x="24" y="24" width="48" height="352" rx="6"/>
+      <g font-size="10" class="mono">
+        <rect class="box acc" x="32" y="34" width="32" height="32" rx="5"/><text x="37" y="54">sel</text>
+        <rect class="box" x="32" y="74" width="32" height="32" rx="5"/><text x="37" y="94">RPP</text>
+        <rect class="box" x="32" y="114" width="32" height="32" rx="5"/><text x="37" y="134">SPH</text>
+        <rect class="box" x="32" y="154" width="32" height="32" rx="5"/><text x="37" y="174">RCC</text>
+        <rect class="box" x="32" y="194" width="32" height="32" rx="5"/><text x="37" y="214">TRC</text>
+        <rect class="box" x="32" y="234" width="32" height="32" rx="5"/><text x="37" y="254">src</text>
+        <rect class="box" x="32" y="274" width="32" height="32" rx="5"/><text x="37" y="294">tly</text>
+        <rect class="box" x="32" y="314" width="32" height="32" rx="5"/><text x="37" y="334">mes</text>
+      </g>
+      <!-- canvas -->
+      <rect class="sunk" x="86" y="24" width="470" height="352" rx="6"/>
+      <g font-size="11" class="mono">
+        <rect class="box acc" x="98" y="34" width="40" height="22" rx="4"/><text x="106" y="49">XZ</text>
+        <rect class="box" x="142" y="34" width="40" height="22" rx="4"/><text x="150" y="49">XY</text>
+        <rect class="box" x="186" y="34" width="40" height="22" rx="4"/><text x="194" y="49">YZ</text>
+        <text x="300" y="49" fill="var(--ink-3)">y = 0.00 cm</text>
+        <rect x="390" y="42" width="150" height="4" rx="2" fill="var(--rule)"/><circle cx="465" cy="44" r="6" fill="var(--accent)"/>
+      </g>
+      <rect x="150" y="100" width="340" height="220" fill="var(--m-water)" stroke="var(--ink-2)"/>
+      <rect x="290" y="170" width="80" height="80" fill="var(--m-pb)" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 3"/>
+      <g fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5">
+        <rect x="286" y="166" width="8" height="8"/><rect x="366" y="166" width="8" height="8"/><rect x="286" y="246" width="8" height="8"/><rect x="366" y="246" width="8" height="8"/>
+      </g>
+      <path d="M110 210 H148" stroke="var(--bad)" stroke-width="2.5" marker-end="url(#ar)"/>
+      <text x="100" y="200" font-size="11" fill="var(--bad)">beam</text>
+      <rect x="140" y="92" width="360" height="236" fill="none" stroke="var(--ok)" stroke-dasharray="6 4"/>
+      <text x="400" y="344" font-size="11" fill="var(--ok)">tally mesh</text>
+      <text class="sub mono" x="98" y="366">grid 1 cm · snap on · zoom 120%</text>
+      <!-- 3d -->
+      <rect class="sunk" x="570" y="24" width="190" height="170" rx="6"/>
+      <text x="582" y="44" font-size="12" font-weight="700">3D プレビュー</text>
+      <g stroke="var(--ink-2)" fill="var(--m-water)" fill-opacity=".6">
+        <path d="M610 90 L700 70 L740 100 L650 120 Z"/>
+        <path d="M610 90 L610 160 L650 190 L650 120 Z"/>
+        <path d="M650 120 L740 100 L740 170 L650 190 Z"/>
+      </g>
+      <path d="M600 140 L760 110" stroke="var(--accent)" stroke-dasharray="4 3"/>
+      <text class="sub" x="582" y="184">断面クリップ同期</text>
+      <!-- props -->
+      <rect class="sunk" x="770" y="24" width="166" height="170" rx="6"/>
+      <text x="782" y="44" font-size="12" font-weight="700">プロパティ</text>
+      <g font-size="11" class="mono">
+        <text x="782" y="68">type  RCC</text>
+        <text x="782" y="88">base  0, 0, -2.5</text>
+        <text x="782" y="108">axis  0, 0, 5</text>
+        <text x="782" y="128">R     2.0</text>
+        <text x="782" y="148">mat   Pb</text>
+        <text x="782" y="168">ρ     11.35</text>
+      </g>
+      <!-- layers -->
+      <rect class="sunk" x="570" y="206" width="366" height="170" rx="6"/>
+      <text x="582" y="226" font-size="12" font-weight="700">レイヤー（上ほど優先）</text>
+      <g font-size="12">
+        <rect class="box acc" x="582" y="238" width="342" height="30" rx="5"/><rect x="592" y="246" width="14" height="14" fill="var(--m-pb)"/><text x="614" y="258">insert · RCC · Pb</text>
+        <rect class="box" x="582" y="274" width="342" height="30" rx="5"/><rect x="592" y="282" width="14" height="14" fill="var(--m-water)"/><text x="614" y="294">phantom · RPP · 水</text>
+        <rect class="box" x="582" y="310" width="342" height="30" rx="5"/><rect x="592" y="318" width="14" height="14" fill="var(--m-void)" stroke="var(--ink-3)"/><text x="614" y="330">world（自動）· 真空</text>
+      </g>
+      <text class="sub" x="582" y="364">ドラッグで並べ替え・目のアイコンで非表示</text>
+    </svg>
+    <figcaption>エディタ部分のワイヤーフレーム。左がツール、中央が断面キャンバス、右上が 3D プレビューとプロパティ、右下がレイヤー。</figcaption>
+  </figure>
+  <div class="grid3">
+    <div class="card">
+      <h3>2D 断面キャンバス</h3>
+      <ul>
+        <li>XZ（ビーム軸 z を横向きにした既定ビュー）/ XY / YZ をタブで切り替え、断面位置はスライダーで動かす</li>
+        <li>塗りは<b>ピクセル分類</b>：各画素で inpgen と同じ内外判定と優先ルールを評価し、材料色で塗る。その上に輪郭線とハンドルをベクター描画する</li>
+        <li>グリッドとスナップ、ホイールでズーム、スペースキー＋ドラッグでパン、目盛りと座標表示</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>ツール</h3>
+      <ul>
+        <li>選択・移動・ハンドルでのリサイズ</li>
+        <li>矩形 → RPP、円 → SPH（見ている断面の向きによっては RCC）</li>
+        <li>円柱 → RCC、円錐台 → TRC（ドラッグでは軸に平行な向きのみ。任意の軸は数値で入力）</li>
+        <li>線源の配置（ビームの矢印と照射範囲）、タリーメッシュの範囲指定、距離の計測</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>編集補助</h3>
+      <ul>
+        <li>数値プロパティパネル（キャンバスと双方向に同期）</li>
+        <li>レイヤー一覧：並べ替えで優先度を変更、表示切替、ロック</li>
+        <li>元に戻す／やり直す（Ctrl+Z / Ctrl+Y）、複製、ミラー、キーボードショートカット</li>
+        <li>重なりや body の外にはみ出した線源などの警告</li>
+      </ul>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>3D プレビュー（Three.js）</h3>
+      <p>jsdelivr の importmap で Three.js を読み込む（ビルド不要）。半透明のプリミティブ、OrbitControls、2D の断面位置に同期するクリッピング平面を使う。線源ビームとタリーメッシュの箱も表示する。3D 側でクリックすると 2D 側でも同じ body が選択される。</p>
+    </div>
+    <div class="card">
+      <h3>PHITS によるジオメトリ確認</h3>
+      <p>「ジオメトリ確認」ボタンを押すと、同じ project から <code>icntl=8</code>（gshow）または <code>icntl=11</code>（3dshow）の入力を作って数秒で走らせ、ANGEL の png を描画の横に並べて表示する。ブラウザの描画はあくまでプレビューで、<b>正しいかどうかは PHITS の結果で確かめる</b>。</p>
+    </div>
+  </div>
+</section>
+
+<section id="settings">
+  <h2><span class="n">08</span>設定フォームとプリセット</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>カード</th><th>主な項目</th><th>UI</th></tr></thead>
+    <tbody>
+      <tr><td>Parameters</td><td><code>maxcas</code>, <code>maxbch</code>, <code>negs</code>（EGS5 使用の有無）, <code>emin</code>, <code>rseed</code>, OpenMP スレッド数</td><td>数値入力＋スライダー、推定実行時間を表示</td></tr>
+      <tr><td>Source</td><td><code>proj</code>, <code>e0</code> またはスペクトル（<code>e-type</code> 1/2/8）, <code>s-type</code> 1/2/3/9/13, <code>dir</code>, 位置とサイズ</td><td>粒子のドロップダウン、線源形状のラジオボタン、キャンバス上でも編集可</td></tr>
+      <tr><td>Materials</td><td>ライブラリから選択、またはカスタム組成（原子数比／質量比）と密度</td><td>組成テーブル、材料色の選択</td></tr>
+      <tr><td>Tallies</td><td>T-Track / T-Deposit / T-Cross / T-Gshow / T-3Dshow、<code>mesh</code> xyz / r-z / reg、<code>axis</code>, <code>part</code>, <code>unit</code>, エネルギー範囲, <code>gshow</code></td><td>追加・削除できるカード。範囲は「ジオメトリから自動」を既定にする</td></tr>
+    </tbody>
+  </table></div>
+  <h3>プリセット（lecture / recommendation を参考に作成）</h3>
+  <ul>
+    <li>水ファントム中の陽子ブラッグピーク（lec01 相当）</li>
+    <li>鉛板による光子の遮蔽</li>
+    <li>コンクリートによる中性子の遮蔽</li>
+    <li>NaI 検出器の応答（T-Deposit、エネルギースペクトル）</li>
+    <li>Si 検出器による dE-E</li>
+  </ul>
+  <h3>スイープモード（「数字を変えながら何度も」を 1 回で）</h3>
+  <p>任意の 1 パラメータ（例：<code>e0</code>、ある body の厚さ、材料）に値のリストや範囲を指定すると、N 本のランをキューに積む。終わったら同じタリーの画像をギャラリーに横並びで表示し、1D の結果は 1 枚のグラフに重ねて描く。</p>
+</section>
+
+<section id="output">
+  <h2><span class="n">09</span>出力と画像生成</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>ANGEL（PHITS 純正の図）</h3>
+      <ul>
+        <li>各タリーに <code>epsout = 1</code> を付け、PHITS が <code>*.out</code> と同じ名前の <code>*.eps</code> を出力する</li>
+        <li><code>gs -dSAFER -dEPSCrop -sDEVICE=png16m -r150</code> で png に変換（PDF も任意で出力）</li>
+        <li>ラン詳細のギャラリーでサムネイル表示し、クリックで拡大</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Python（解析と対話的な図）</h3>
+      <ul>
+        <li><code>outparse.py</code>：ANGEL 形式の <code>.out</code>（<code>hc:</code> の 2D ブロック、1D の表、<code>_err.out</code>）を JSON に変換</li>
+        <li>ブラウザ内：canvas のヒートマップ（対数／線形、カラーマップ、範囲の変更）、クリックした位置のラインプロファイル、誤差棒付きの 1D プロット</li>
+        <li><code>plot_phits.py</code>：matplotlib で png / pdf / svg と CSV を出力（<code>plot_shower.py</code> と同じ CLI 設計）</li>
+      </ul>
+    </div>
+  </div>
+  <ul>
+    <li><b>サマリー：</b><code>phits.out</code> から CPU 時間、ヒストリー数、警告・エラーを抽出し、エラーは強調表示する。</li>
+    <li><b>進捗：</b>stdout と <code>phits.out</code> のバッチ行を正規表現で読み、<i>batch k / maxbch</i> を進捗バーにする（正確な書式は P1 で実際の出力を見て決める）。</li>
+    <li><b>保存先：</b><code>runs/&lt;name&gt;/{project.json, phits.inp, job.json, run.log, *.out, *.eps, png/, plots/}</code></li>
+  </ul>
+</section>
+
+<section id="layout">
+  <h2><span class="n">10</span>画面レイアウトとデザイン</h2>
+  <figure>
+    <svg viewBox="0 0 960 300" role="img" aria-label="全体レイアウト：ヘッダ、左に設定、中央に描画、右に入力プレビューと実行、下に履歴とギャラリー">
+      <rect class="box" x="10" y="10" width="940" height="280" rx="10"/>
+      <rect class="sunk" x="24" y="22" width="912" height="36" rx="6"/>
+      <text x="36" y="45" font-size="13" font-weight="700">PHITS Console</text>
+      <g class="mono" font-size="10"><rect class="box" x="640" y="30" width="80" height="20" rx="10"/><text x="652" y="44">PHITS ok</text><rect class="box" x="728" y="30" width="60" height="20" rx="10"/><text x="740" y="44">gs ok</text><rect class="box" x="796" y="30" width="126" height="20" rx="10"/><text x="808" y="44">queue 1 / 2</text></g>
+      <rect class="sunk" x="24" y="68" width="220" height="150" rx="6"/><text x="36" y="90" font-size="13" font-weight="700">設定カード</text><text class="sub" x="36" y="108">Parameters / Source</text><text class="sub" x="36" y="124">Materials / Tallies</text><text class="sub" x="36" y="140">プリセット・スイープ</text>
+      <rect class="box acc" x="254" y="68" width="440" height="150" rx="6"/><text x="266" y="90" font-size="13" font-weight="700">ジオメトリ描画（2D + 3D）</text><text class="sub" x="266" y="108">幅の大部分をここに割く。全画面表示に切り替え可</text>
+      <rect class="sunk" x="704" y="68" width="232" height="150" rx="6"/><text x="716" y="90" font-size="13" font-weight="700">入力プレビュー / 実行</text><text class="sub" x="716" y="108">phits.inp（コピー・DL）</text><text class="sub" x="716" y="124">実行ボタン・進捗・ログ</text>
+      <rect class="sunk" x="24" y="228" width="912" height="50" rx="6"/><text x="36" y="250" font-size="13" font-weight="700">履歴・ギャラリー・比較</text><text class="sub" x="36" y="268">行を展開すると ANGEL png、対話プロット、メモ、ダウンロード</text>
+    </svg>
+    <figcaption>幅 1200 px 以上は 3 カラム。狭い画面では「設定」「描画」「実行」をタブで切り替える。</figcaption>
+  </figure>
+  <p>デザインは corsika コンソールと同じトークンを使う：生成り色の背景、アクセント <code>#0f5c8c</code>、Noto Sans JP / Zen Kaku Gothic New / JetBrains Mono、ダークモード対応。図のラベルは英語にする（matplotlib で日本語フォントが欠けるのを避けるため）。</p>
+</section>
+
+<section id="files">
+  <h2><span class="n">11</span>ディレクトリ構成と API</h2>
+<pre>phits-console/
+├─ server.py                 HTTP サーバ（ルーティング・静的配信）
+├─ phitscon/
+│  ├─ config.py              config.json の読み込み・既定値
+│  ├─ platform_.py           Win / Linux の差分
+│  ├─ inpgen.py              project JSON → phits.inp（検証込み）
+│  ├─ jobs.py                キュー・起動・キャンセル・状態推定
+│  ├─ outparse.py            ANGEL .out パーサ
+│  └─ plots.py               eps→png、plot_phits.py の呼び出し
+├─ plot_phits.py             matplotlib CLI
+├─ static/
+│  ├─ index.html
+│  └─ assets/  app.css  app.js  options.js  materials.js
+│     └─ geom/ model.js  canvas2d.js  tools.js  view3d.js
+├─ presets/*.json
+├─ tests/                    unittest（inpgen の golden、outparse）
+├─ config.example.json
+├─ README.md
+└─ plan.html                 この文書</pre>
+  <div class="tbl"><table>
+    <thead><tr><th>メソッド</th><th>エンドポイント</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/api/env</code></td><td>PHITS・gs・Python 環境の確認</td></tr>
+      <tr><td>POST</td><td><code>/api/preview</code></td><td>project JSON → 入力テキストと警告</td></tr>
+      <tr><td>POST</td><td><code>/api/runs</code> · <code>/api/runs/sweep</code> · <code>/api/geomcheck</code></td><td>実行・スイープ・ジオメトリ確認</td></tr>
+      <tr><td>GET</td><td><code>/api/runs</code> · <code>/api/runs/&lt;n&gt;</code> · <code>/log?offset=</code></td><td>一覧・詳細・ログのポーリング</td></tr>
+      <tr><td>GET</td><td><code>/api/runs/&lt;n&gt;/files/&lt;f&gt;</code> · <code>/tally/&lt;f&gt;.json</code></td><td>png / eps / out の配信、解析済み JSON</td></tr>
+      <tr><td>POST</td><td><code>/cancel</code> · <code>/delete</code> · <code>/notes</code> · <code>/plot</code></td><td>corsika 版と同じ操作</td></tr>
+      <tr><td>GET/POST</td><td><code>/api/presets</code></td><td>組み込みプリセットとユーザープリセット</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="milestones">
+  <h2><span class="n">12</span>マイルストーン</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Phase</th><th>内容</th><th>完了条件</th></tr></thead>
+    <tbody>
+      <tr><td class="ph">P0</td><td>雛形、config、platform 層、<code>/api/env</code>、ページの枠</td><td>両 OS でサーバが起動し、環境チェックが表示される</td></tr>
+      <tr><td class="ph">P1</td><td>inpgen（lec01 相当の固定構成）、ジョブ起動、ログと進捗、ANGEL png</td><td>ボタン 1 つで lec01 相当が走り、png が表示される（Windows）</td></tr>
+      <tr><td class="ph">P2</td><td>設定フォーム、入力のライブプレビュー、プリセット、履歴</td><td>フォームを変えるとプレビューが更新され、各プリセットが実行できる</td></tr>
+      <tr><td class="ph">P3</td><td>2D ジオメトリエディタ（ツール、ハンドル、レイヤー、undo）</td><td>描いた形が PHITS の gshow 図と一致する</td></tr>
+      <tr><td class="ph">P4</td><td>3D プレビュー、ジオメトリ確認ボタン</td><td>2D と 3D の選択・断面が同期する</td></tr>
+      <tr><td class="ph">P5</td><td>outparse、ブラウザ内プロット、matplotlib、比較、スイープ</td><td>e0 スイープの結果が横並びと重ね描きで見られる</td></tr>
+      <tr><td class="ph">P6</td><td>Linux での実機確認、仕上げ、README</td><td>Linux 版 PHITS で全プリセットが通る</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="risks">
+  <h2><span class="n">13</span>リスクと未確定事項</h2>
+  <div class="note">Linux 版 PHITS の実行ファイル名（ビルド方法によって <code>phits_LinIfort</code> や <code>phits_LinGfort</code> などになる）と、Linux で <code>epsout</code> がどう振る舞うかは、実際の環境で確認が必要。</div>
+  <ul>
+    <li><b>進捗行の書式：</b>PHITS のバージョンによって違う可能性がある。取れない場合は経過時間だけを表示する。</li>
+    <li><b>軸が斜めの body：</b>v1 では 2D 上で輪郭を近似表示し、編集は数値パネルでのみ行う。</li>
+    <li><b>セル式の肥大化：</b>body が多く重なると式が長くなる。外接直方体による枝刈りと、PHITS の行長制限に合わせた継続行の折り返しで対処する。</li>
+    <li><b>長時間のラン：</b>推定時間を表示し、タイムアウトを設定できるようにする。maxcas が大きすぎる場合は警告する。</li>
+    <li><b>ANGEL の図の日本語：</b>タイトルは ASCII に限定する。</li>
+  </ul>
+</section>
+
+<section id="verify">
+  <h2><span class="n">14</span>検証計画</h2>
+  <ul class="check">
+    <li><code>python -m unittest</code>：inpgen の golden テスト（lec01 相当の project → <code>lec01.inp</code> と意味的に一致）、描画順セルの内外判定テスト、許可リストによる不正入力の拒否</li>
+    <li>outparse：<code>C:\phits\lecture</code> にある既存の <code>.out</code>（xz の 2D、z の 1D、<code>_err</code>）をパースし、値の数と範囲を確認</li>
+    <li>各プリセットを Windows で実際に実行し、終了コード、png の生成、<code>phits.out</code> にエラーがないことを確認</li>
+    <li>Playwright による UI の通しテスト：body を描く → 実行 → png が出る → 対話プロットが開く</li>
+    <li>ジオメトリの一致確認：同じ project の 2D 描画と PHITS の gshow png を目視で比較</li>
+    <li>Linux（WSL または Linux 版 PHITS のあるホスト）で P1 と P5 の手順を再実行</li>
+  </ul>
+</section>
+
+<footer>
+  参考：<code>C:\phits\manual\PHITS-jp</code>（Sphinx 版マニュアル、<code>_sources/</code> の reST）、<code>C:\phits\manual\forAI\</code>、<code>C:\phits\lecture\basic\lec01</code>、<code>C:\phits\sample</code>、<code>D:\Document\Programming\corsika-simulation-console</code>
+</footer>
+
+</div>
+</body>
+</html>

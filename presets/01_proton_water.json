@@ -1,0 +1,17 @@
+{
+  "label": "陽子線のブラッグピーク（水ファントム）",
+  "note": "150 MeV 陽子を水に入射。2D の飛跡と深部線量（lec01 相当）",
+  "project": {
+    "title": "Proton Bragg peak in water",
+    "parameters": {"maxcas": 1000, "maxbch": 5, "negs": -1, "e_mode": 0, "rseed": 0, "omp": 0},
+    "sources": [{"s_type": 1, "proj": "proton", "energy": {"mode": "mono", "e0": 150}, "dir": 1,
+                 "x0": 0, "y0": 0, "z0": -20, "z1": -20, "r0": 0.5, "r1": 0}],
+    "materials": [{"id": 1, "lib": "water", "density": 1.0, "color": "#9cc8e6", "name": "water"}],
+    "bodies": [{"id": "b1", "name": "water phantom", "type": "RPP", "p": [-10, 10, -10, 10, -20, 20], "mat": 1}],
+    "tallies": [
+      {"type": "t-track", "mesh": "xyz", "axis": "xz", "part": ["all"], "unit": 1, "auto_range": true, "gshow": 3},
+      {"type": "t-deposit", "mesh": "xyz", "axis": "z", "part": ["all"], "unit": 0, "auto_range": true}
+    ],
+    "world": {"auto": true, "margin": 10}
+  }
+}

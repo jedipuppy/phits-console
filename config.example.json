@@ -1,0 +1,13 @@
+{
+  "_comment": "config.json にコピーして編集。null の項目は自動検出。",
+  "phits_path": null,
+  "phits_exe": null,
+  "runs_dir": "runs",
+  "ghostscript": null,
+  "plot_python": null,
+  "max_concurrent": 2,
+  "omp_threads": 0,
+  "host": "127.0.0.1",
+  "port": 8766,
+  "run_timeout_s": 0
+}

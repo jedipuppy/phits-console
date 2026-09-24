@@ -1,0 +1,25 @@
+{
+  "label": "鉛板による光子の遮蔽",
+  "note": "1.25 MeV 光子（Co-60 相当）を 5 cm の鉛板へ。透過スペクトルと 2D フルエンス",
+  "project": {
+    "title": "Photon shielding by lead",
+    "parameters": {"maxcas": 2000, "maxbch": 5, "negs": 1, "e_mode": 0, "rseed": 0, "omp": 0},
+    "sources": [{"s_type": 1, "proj": "photon", "energy": {"mode": "mono", "e0": 1.25}, "dir": 1,
+                 "x0": 0, "y0": 0, "z0": -20, "z1": -20, "r0": 1, "r1": 0}],
+    "materials": [
+      {"id": 1, "lib": "lead", "density": 11.35, "color": "#8d8f96", "name": "lead"},
+      {"id": 2, "lib": "air", "density": 0.001205, "color": "#e9f1f5", "name": "air"}
+    ],
+    "bodies": [
+      {"id": "b1", "name": "air room", "type": "RPP", "p": [-20, 20, -20, 20, -20, 30], "mat": 2},
+      {"id": "b2", "name": "lead slab", "type": "RPP", "p": [-15, 15, -15, 15, 0, 5], "mat": 1}
+    ],
+    "tallies": [
+      {"type": "t-track", "mesh": "xyz", "axis": "xz", "part": ["photon"], "unit": 1, "auto_range": true, "gshow": 2},
+      {"type": "t-cross", "mesh": "r-z", "axis": "eng", "part": ["photon", "electron"], "unit": 2, "auto_range": false,
+       "x0": 0, "y0": 0, "r": {"min": 0, "max": 5, "n": 1}, "z": {"min": 10, "max": 11, "n": 1},
+       "e": {"scale": "log", "min": 0.01, "max": 2, "n": 50}}
+    ],
+    "world": {"auto": true, "margin": 5}
+  }
+}

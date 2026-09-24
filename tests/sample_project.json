@@ -1,0 +1,18 @@
+{
+ "title": "Bragg peak in water",
+ "parameters": {"maxcas": 200, "maxbch": 2},
+ "sources": [{"s_type": 1, "proj": "proton", "energy": {"mode": "mono", "e0": 150}, "dir": 1.0,
+              "x0": 0, "y0": 0, "z0": -20, "z1": -20, "r0": 0.5}],
+ "materials": [{"id": 1, "lib": "water"}, {"id": 2, "lib": "lead"}],
+ "bodies": [
+   {"id": "b1", "name": "phantom", "type": "RPP", "p": [-10,10,-10,10,-20,20], "mat": 1},
+   {"id": "b2", "name": "insert", "type": "RCC", "p": [0,0,0, 0,0,3, 2], "mat": 2},
+   {"id": "b3", "name": "ball", "type": "SPH", "p": [5,0,10, 2], "mat": 0}
+ ],
+ "tallies": [
+   {"type": "t-track", "mesh": "xyz", "axis": "xz", "part": ["all"]},
+   {"type": "t-deposit", "mesh": "xyz", "axis": "z", "unit": 0},
+   {"type": "t-cross", "mesh": "r-z", "axis": "eng", "part": ["proton", "neutron"], "unit": 2},
+   {"type": "t-deposit", "mesh": "reg", "axis": "reg", "reg": ["b1","b2"], "unit": 0}
+ ]
+}

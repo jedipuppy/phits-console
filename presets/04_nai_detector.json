@@ -1,0 +1,24 @@
+{
+  "label": "NaI 検出器の応答（波高分布）",
+  "note": "662 keV 光子（Cs-137 相当）を 3 インチ NaI に入射。付与エネルギー分布（EGS5）",
+  "project": {
+    "title": "NaI detector response to 662 keV",
+    "parameters": {"maxcas": 5000, "maxbch": 4, "negs": 1, "e_mode": 0, "rseed": 0, "omp": 0},
+    "sources": [{"s_type": 1, "proj": "photon", "energy": {"mode": "mono", "e0": 0.662}, "dir": 1,
+                 "x0": 0, "y0": 0, "z0": -10, "z1": -10, "r0": 1, "r1": 0}],
+    "materials": [
+      {"id": 1, "lib": "nai", "density": 3.667, "color": "#b9a8d8", "name": "nai"},
+      {"id": 2, "lib": "aluminum", "density": 2.699, "color": "#c9ccd1", "name": "aluminum"}
+    ],
+    "bodies": [
+      {"id": "b1", "name": "Al housing", "type": "RCC", "p": [0, 0, -0.1, 0, 0, 7.82, 3.91], "mat": 2},
+      {"id": "b2", "name": "NaI crystal", "type": "RCC", "p": [0, 0, 0, 0, 0, 7.62, 3.81], "mat": 1}
+    ],
+    "tallies": [
+      {"type": "t-deposit", "mesh": "reg", "axis": "eng", "reg": ["b2"], "part": ["all"], "unit": 3,
+       "e": {"scale": "lin", "min": 0, "max": 0.8, "n": 80}},
+      {"type": "t-track", "mesh": "xyz", "axis": "xz", "part": ["photon"], "unit": 1, "auto_range": true, "gshow": 2}
+    ],
+    "world": {"auto": true, "margin": 5}
+  }
+}

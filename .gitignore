@@ -1,0 +1,5 @@
+runs/
+config.json
+__pycache__/
+*.pyc
+.playwright-mcp/

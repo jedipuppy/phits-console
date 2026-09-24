@@ -1,0 +1,17 @@
+{
+  "label": "炭素線のブラッグピーク",
+  "note": "290 MeV/n の 12C を水へ。陽子よりも鋭いピークと、フラグメントによるテール",
+  "project": {
+    "title": "Carbon ion Bragg peak in water",
+    "parameters": {"maxcas": 200, "maxbch": 5, "negs": -1, "e_mode": 0, "rseed": 0, "omp": 0},
+    "sources": [{"s_type": 13, "proj": "12C", "energy": {"mode": "mono", "e0": 290}, "dir": 1,
+                 "x0": 0, "y0": 0, "z0": -5, "z1": -5, "r1": 1}],
+    "materials": [{"id": 1, "lib": "water", "density": 1.0, "color": "#9cc8e6", "name": "water"}],
+    "bodies": [{"id": "b1", "name": "water tank", "type": "RPP", "p": [-10, 10, -10, 10, 0, 25], "mat": 1}],
+    "tallies": [
+      {"type": "t-deposit", "mesh": "xyz", "axis": "z", "part": ["all"], "unit": 0, "auto_range": true, "z": {"n": 125}},
+      {"type": "t-track", "mesh": "xyz", "axis": "xz", "part": ["all"], "unit": 1, "auto_range": true, "gshow": 1}
+    ],
+    "world": {"auto": true, "margin": 5}
+  }
+}

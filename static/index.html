@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PHITS Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="kicker">PHITS Simulation Console</span>
+    <h1>PHITS コンソール</h1>
+  </div>
+  <div class="status" id="env"><span class="pill">接続中…</span></div>
+  <div class="top-actions">
+    <button class="btn ghost small" id="btnTheme" title="テーマ切替">◐</button>
+    <a class="btn ghost small" href="plan.html" target="_blank">計画書</a>
+  </div>
+</header>
+
+<main class="workspace">
+
+  <!-- ================= 左: 設定 ================= -->
+  <aside class="side left card">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="source" class="on">線源</button>
+      <button role="tab" data-tab="materials">材料</button>
+      <button role="tab" data-tab="tallies">タリー</button>
+      <button role="tab" data-tab="params">計算条件</button>
+      <button role="tab" data-tab="presets">プリセット</button>
+    </nav>
+    <div class="tabpanel" data-panel="source" id="pSource"></div>
+    <div class="tabpanel" data-panel="materials" id="pMaterials" hidden></div>
+    <div class="tabpanel" data-panel="tallies" id="pTallies" hidden></div>
+    <div class="tabpanel" data-panel="params" id="pParams" hidden></div>
+    <div class="tabpanel" data-panel="presets" id="pPresets" hidden></div>
+  </aside>
+
+  <!-- ================= 中央: ジオメトリ ================= -->
+  <section class="stage card">
+    <div class="toolbar" id="toolbar">
+      <div class="tools" role="toolbar" aria-label="描画ツール">
+        <button data-tool="select" class="on" title="選択・移動 (V)">選択</button>
+        <button data-tool="rpp" title="直方体 RPP (R)">直方体</button>
+        <button data-tool="sph" title="球 SPH (S)">球</button>
+        <button data-tool="rcc" title="円柱 RCC (C)。Shift で縦向き">円柱</button>
+        <button data-tool="trc" title="円錐台 TRC (T)。Shift で縦向き">円錐台</button>
+        <button data-tool="ell" title="回転楕円体 ELL (E)">楕円体</button>
+        <button data-tool="source" title="線源を置く (B)" class="src">線源</button>
+        <button data-tool="tally" title="選択中タリーの範囲を描く (M)" class="tly">タリー範囲</button>
+        <button data-tool="measure" title="距離を測る (D)">計測</button>
+      </div>
+      <div class="viewbar">
+        <div class="seg" id="viewSeg">
+          <button data-view="xz" class="on">XZ</button><button data-view="xy">XY</button><button data-view="yz">YZ</button>
+        </div>
+        <label class="slice"><span id="sliceLabel">y</span> =
+          <input type="range" id="sliceRange" min="-50" max="50" step="0.1" value="0">
+          <input type="number" id="sliceNum" step="any" value="0">
+        </label>
+        <label class="small">スナップ
+          <select id="snapSel"><option value="0">なし</option><option value="0.1">0.1</option><option value="0.5" selected>0.5</option><option value="1">1</option><option value="5">5</option><option value="10">10</option></select>
+        </label>
+        <button class="btn ghost small" id="btnFit" title="全体を表示 (F)">全体</button>
+        <button class="btn ghost small" id="btnUndo" title="元に戻す (Ctrl+Z)">↶</button>
+        <button class="btn ghost small" id="btnRedo" title="やり直す (Ctrl+Y)">↷</button>
+        <label class="small chk"><input type="checkbox" id="chk3d" checked> 3D</label>
+      </div>
+    </div>
+    <div class="views" id="views">
+      <div class="pane2d">
+        <canvas id="cv2d"></canvas>
+        <div class="readout mono" id="readout"></div>
+        <div class="hint small" id="toolHint"></div>
+      </div>
+      <div class="pane3d" id="pane3d">
+        <div class="pane3d-bar small">
+          <span>3D プレビュー</span>
+          <label class="chk"><input type="checkbox" id="chkClip" checked> 断面で切る</label>
+          <button class="btn ghost small" id="btnFit3d">視点リセット</button>
+        </div>
+        <div class="three" id="three"></div>
+        <p class="small muted pad" id="threeMsg" hidden></p>
+      </div>
+    </div>
+    <div class="under">
+      <div class="layers">
+        <div class="sub-head"><h3>レイヤー <span class="muted small">上ほど前面（優先）</span></h3>
+          <div class="btns">
+            <button class="btn ghost small" id="btnAddBody" title="数値で追加">＋ 数値で追加</button>
+          </div>
+        </div>
+        <ol id="layerList" class="layer-list"></ol>
+      </div>
+      <div class="props" id="props"></div>
+    </div>
+  </section>
+
+  <!-- ================= 右: 実行 ================= -->
+  <aside class="side right">
+    <section class="card run-card">
+      <h2>実行</h2>
+      <label class="field"><span>実行名</span><input id="runName" placeholder="空欄なら日時から自動" maxlength="64"></label>
+      <div class="run-buttons">
+        <button class="btn primary" id="btnRun">▶ 実行</button>
+        <button class="btn" id="btnSweep" title="1 つのパラメータを振って複数回実行">スイープ…</button>
+      </div>
+      <div class="geomcheck">
+        <span class="small muted">PHITS でジオメトリ確認:</span>
+        <button class="btn small" id="btnGshow" title="icntl=7 で現在の断面を描く">断面図</button>
+        <button class="btn small" id="btnG3d" title="icntl=11 で 3D 図を描く">3D 図</button>
+      </div>
+      <div id="geomResult" class="geom-result"></div>
+      <div id="estimate" class="small muted"></div>
+    </section>
+
+    <section class="card">
+      <div class="sub-head"><h2>入力ファイル</h2>
+        <div class="btns"><button class="btn ghost small" id="btnCopyInp">コピー</button><button class="btn ghost small" id="btnDlInp">保存</button></div>
+      </div>
+      <div id="previewMsgs"></div>
+      <pre class="inp" id="inpPreview">…</pre>
+    </section>
+
+    <section class="card">
+      <div class="sub-head"><h2>ログ <span class="muted small mono" id="logName"></span></h2></div>
+      <div class="progress" id="progress" hidden><div class="bar"></div><span class="small mono"></span></div>
+      <pre class="log" id="log"></pre>
+    </section>
+  </aside>
+</main>
+
+<!-- ================= 履歴・結果 ================= -->
+<section class="card history">
+  <div class="sub-head">
+    <h2>履歴</h2>
+    <div class="btns">
+      <input id="histFilter" class="small" placeholder="絞り込み（名前・タグ・メモ）">
+      <button class="btn small" id="btnCompare" disabled>選択を比較</button>
+    </div>
+  </div>
+  <div class="tbl-wrap">
+    <table class="runs">
+      <thead><tr><th></th><th>名前</th><th>状態</th><th>内容</th><th>開始</th><th>時間</th><th></th></tr></thead>
+      <tbody id="runRows"><tr><td colspan="7" class="muted">読み込み中…</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card result" id="result" hidden></section>
+
+<dialog id="sweepDlg" class="dlg">
+  <form method="dialog">
+    <h2>パラメータスイープ</h2>
+    <p class="small muted">現在の設定のうち 1 か所を、値のリストで振って実行を積みます（最大 50 本）。</p>
+    <label class="field"><span>振るパラメータ</span><select id="swParam"></select></label>
+    <label class="field"><span>値（カンマ区切り、または 開始:終了:個数）</span><input id="swValues" placeholder="例: 50, 100, 150, 200  または 50:250:5"></label>
+    <label class="field"><span>名前の頭</span><input id="swBase" value="sweep" maxlength="40"></label>
+    <p class="small" id="swPreview"></p>
+    <div class="dlg-btns"><button value="cancel" class="btn ghost">やめる</button><button value="ok" class="btn primary" id="swOk">実行を積む</button></div>
+  </form>
+</dialog>
+
+<dialog id="lightbox" class="dlg lightbox">
+  <form method="dialog"><button class="btn ghost small close">閉じる</button></form>
+  <img id="lbImg" alt="">
+  <div class="small muted" id="lbCap"></div>
+</dialog>
+
+<dialog id="bodyDlg" class="dlg">
+  <form method="dialog">
+    <h2>形状を数値で追加</h2>
+    <label class="field"><span>種類</span><select id="bdType"></select></label>
+    <p class="small muted" id="bdHelp"></p>
+    <div id="bdParams" class="param-grid"></div>
+    <div class="dlg-btns"><button value="cancel" class="btn ghost">やめる</button><button value="ok" class="btn primary">追加</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>

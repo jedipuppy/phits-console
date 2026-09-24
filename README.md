@@ -1,0 +1,94 @@
+# PHITS Simulation Console
+
+ブラウザから PHITS の計算を組み立てて走らせ、出力画像を見るためのローカル用コンソール。
+`corsika-simulation-console` と同じ作り（Python 標準ライブラリのサーバ ＋ ビルド不要の Vanilla JS）。
+設計の全体像は [plan.html](plan.html) を参照。
+
+## できること
+
+- **ジオメトリの描画**: XZ / XY / YZ の断面キャンバスで直方体・球・円柱・円錐台・回転楕円体を描き、
+  ハンドルで寸法を変える。数値パネルで正確な値も入れられる。Three.js の 3D プレビューが同期する。
+  - セルの式は書かなくてよい。レイヤーの上にある body ほど優先（前面）で、重なりからセルを自動で作る。
+  - 画面の塗り分けは PHITS と同じ内外判定・優先ルールで計算しているので、描いた形がそのまま入力になる。
+  - 「断面図」「3D 図」ボタンで PHITS（icntl=7 / 11）に実際に描かせて確認できる（3D は断面で切り欠く）。
+- **設定フォーム**: 線源（s-type 1/2/3/9/13、単色・ガウス・ヒストグラム）、材料（組み込み 16 種 ＋ カスタム組成）、
+  タリー（T-Track / T-Deposit / T-Cross、xyz / r-z / reg メッシュ）、計算条件（maxcas, maxbch, EGS5, OpenMP ほか）。
+- **入力ファイルのライブプレビュー**: フォームやキャンバスを触るたびにサーバが `phits.inp` を作り直して表示する。
+- **実行と履歴**: キュー（同時実行数の上限つき）、進捗バー（バッチ数）、ログ、中止、削除、ZIP ダウンロード、メモ・タグ。
+- **出力画像**
+  - ANGEL の eps（`epsout=1`）を Ghostscript で png にして一覧表示（横向きの図は正立させる）。
+  - `.out` を解析してブラウザ内で対話表示（2D ヒートマップ・プロファイル、1D グラフ、誤差）。
+  - matplotlib で png / pdf / svg と CSV を書き出し。
+- **スイープと比較**: 1 つのパラメータ（エネルギー、寸法、材料など）を値のリストで振って N 本実行し、
+  1D は重ね描き、ANGEL の図は横並びで比べる。
+
+## 必要なもの
+
+| もの | 用途 | 備考 |
+|---|---|---|
+| Python 3.8+ | サーバ | 標準ライブラリだけで動く |
+| PHITS 3.3x | 計算 | `PHITSPATH` か `config.json` の `phits_path` |
+| Ghostscript | eps → png | Windows: `gswin64c`、Linux: `gs` |
+| numpy / matplotlib / Pillow | matplotlib の図、eps の回転 | 無くても計算と ANGEL 図の表示はできる |
+
+## 起動
+
+```sh
+python server.py            # → http://localhost:8766
+python server.py 8800       # ポート指定
+```
+
+設定を変えるときは `config.example.json` を `config.json` にコピーして編集する（null は自動検出）。
+
+| キー | 意味 |
+|---|---|
+| `phits_path` | PHITS のインストール先（既定: `$PHITSPATH`、Windows は `C:/phits`） |
+| `phits_exe` | 実行ファイルを固定したいとき（既定は OS に合わせて自動: `phits_win.exe` / `phits_lin` / `phits_mac`、OpenMP 版は `*_openmp_win.exe` / `phits_omp_*`） |
+| `runs_dir` | 実行結果の置き場（既定 `runs/`） |
+| `ghostscript` / `plot_python` | Ghostscript と matplotlib 入り Python のパス |
+| `max_concurrent` | 同時に走らせる本数 |
+| `run_timeout_s` | 1 本あたりの時間制限（0 = なし） |
+
+Windows と Linux の違い（実行ファイル名、プロセスの止め方、Ghostscript の名前）は `phitscon/platform_.py` に閉じ込めている。
+
+## 画面の使い方（要点）
+
+- ツール: `V` 選択 / `R` 直方体 / `S` 球 / `C` 円柱 / `T` 円錐台 / `E` 楕円体 / `B` 線源 / `M` タリー範囲 / `D` 計測
+- `F` 全体表示、`1` `2` `3` でビュー切替、`Del` 削除、`Ctrl+D` 複製、`Ctrl+Z` / `Ctrl+Y` 元に戻す / やり直す、矢印で微動
+- 右ドラッグ・中ドラッグ・Space+ドラッグでパン、ホイールで拡大縮小、`Alt` でスナップ無効
+- 同じ場所を続けてクリックすると奥の body に選択が移る
+
+## 構成
+
+```
+server.py              HTTP サーバ（API と静的ファイル）
+phitscon/
+  config.py            config.json と既定値
+  platform_.py         Windows / Linux の差分
+  inpgen.py            project JSON → phits.inp（許可リストで検証）
+  jobs.py              キュー・起動・キャンセル・後処理・履歴・スイープ
+  outparse.py          ANGEL 形式 .out のパーサ
+  materials.py         組み込み材料
+plot_phits.py          eps → png、matplotlib の図（CLI）
+static/                画面（index.html, assets/）
+presets/               組み込みプリセット
+tests/                 python -m unittest discover -s tests
+```
+
+各実行は `runs/<名前>/` に `project.json`（画面の設定）、`phits.inp`、`job.json`、`run.log`、
+タリー出力（`*.out`, `*.eps`, `*.png`）、`plots/` として残る。
+
+## 安全のために
+
+- 既定では 127.0.0.1 にしか bind しない。認証は無いので LAN に公開しないこと。
+- ブラウザからは構造化された設定（JSON）しか受け取らず、入力テキストはサーバ側で組み立てる。
+  数値・粒子名・ファイル名は許可リストで検証するので、`file=` などで任意のパスに書かせることはできない。
+- ファイル配信は各実行ディレクトリ直下（と `plots/`）の決まった拡張子だけ。
+
+## 既知の制限
+
+- 線源の方向は z 軸に対する余弦で指定する（任意方向のビームは未対応）。
+- 斜めの軸を持つ円柱などは、キャンバスでは移動のみ。寸法は数値パネルで変える。
+- lattice / universe、DCHAIN、MPI には未対応。
+- `mesh = reg` の体積は形状単体の値（重なりで削られた分は考慮しない）。警告を出す。
+- Linux での動作は、配布版の `phits_lin` / `phits_omp_lin` の名前に合わせてあるが、実機ではまだ確認していない。
