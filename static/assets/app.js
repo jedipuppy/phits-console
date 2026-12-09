@@ -33,6 +33,7 @@ const S = {
   sel: null, selTally: 0,
   undo: [], redo: [], txn: null,
   preview: null, previewOk: false,
+  raw: { on: false, ok: false, meta: null, name: "phits.inp" },   // 直接編集モード（UI の設定を使わず、テキストをそのまま実行）
   runs: [], openRun: null, logRun: null, logOffset: 0, checked: new Set(),
   view3d: null,
 };
@@ -560,26 +561,147 @@ async function runPreview() {
   try {
     const r = await api("/api/preview", { body: { project: S.project } });
     if (seq !== previewSeq) return;
-    msgs.replaceChildren();
+    if (!S.raw.on) msgs.replaceChildren();
     if (r.ok) {
       S.preview = { input: r.input, meta: r.meta };
       S.previewOk = true;
-      $("#inpPreview").textContent = r.input;
-      for (const w of r.meta.warnings) msgs.append(el("div", { class: "msg warn" }, w));
+      if (!S.raw.on) {
+        $("#inpPreview").textContent = r.input;
+        for (const w of r.meta.warnings) msgs.append(el("div", { class: "msg warn" }, w));
+      }
       $$("[data-tfile]").forEach(x => { x.textContent = r.meta.files?.[Number(x.dataset.tfile)]?.file || ""; });
     } else {
       S.previewOk = false;
-      msgs.append(el("div", { class: "msg bad" }, r.error));
+      if (!S.raw.on) msgs.append(el("div", { class: "msg bad" }, r.error));
     }
-    $("#btnRun").disabled = !r.ok;
-    $("#btnSweep").disabled = !r.ok;
+    syncRunButtons();
     editor.invalidate();
     S.view3d && S.view3d.update();
     renderPropsCell();
   } catch (e) {
     if (seq !== previewSeq) return;
-    msgs.replaceChildren(el("div", { class: "msg bad" }, `サーバに届きません（${e.message}）。python server.py で起動してください`));
+    if (!S.raw.on) msgs.replaceChildren(el("div", { class: "msg bad" }, `サーバに届きません（${e.message}）。python server.py で起動してください`));
   }
+}
+
+// ---- 直接編集モード（.inp のアップロード・テキスト編集）
+const RAW_KEY = "phitscon.rawinp.v1";
+const currentInp = () => S.raw.on ? $("#inpEditor").value : $("#inpPreview").textContent;
+
+function syncRunButtons() {
+  const raw = S.raw.on;
+  $("#btnRun").disabled = !(raw ? S.raw.ok : S.previewOk);
+  $("#btnSweep").disabled = raw || !S.previewOk;
+  for (const id of ["#btnGshow", "#btnG3d"]) {
+    $(id).disabled = raw;
+    $(id).title = raw ? "直接編集中は使えません（UI の設定から描くボタンです）" : "";
+  }
+  $("#btnEditInp").hidden = raw;
+  $("#rawBar").hidden = !raw;
+  $("#inpModeTag").hidden = !raw;
+  $("#inpEditor").hidden = !raw;
+  $("#inpPreview").hidden = raw;
+  $("#inpStat").hidden = !raw;
+}
+
+function enterRaw(text, name, note) {
+  S.raw.on = true; S.raw.ok = false; S.raw.meta = null; S.raw.name = name || "phits.inp";
+  $("#inpEditor").value = text;
+  try { localStorage.setItem(RAW_KEY, JSON.stringify({ text, name: S.raw.name })); } catch (_) { /* noop */ }
+  syncRunButtons();
+  checkRaw();
+  updateEstimate();
+  if (note) toast(note);
+}
+
+function leaveRaw() {
+  S.raw.on = false; S.raw.meta = null;
+  try { localStorage.removeItem(RAW_KEY); } catch (_) { /* noop */ }
+  $("#previewMsgs").replaceChildren();
+  if (S.preview) $("#inpPreview").textContent = S.preview.input;
+  syncRunButtons();
+  schedulePreview();
+  updateEstimate();
+}
+
+let rawTimer = null, rawSeq = 0;
+function scheduleRawCheck() {
+  S.raw.ok = false; syncRunButtons();
+  const text = $("#inpEditor").value;
+  try { localStorage.setItem(RAW_KEY, JSON.stringify({ text, name: S.raw.name })); } catch (_) { /* noop */ }
+  clearTimeout(rawTimer);
+  rawTimer = setTimeout(checkRaw, 400);
+}
+async function checkRaw() {
+  const seq = ++rawSeq;
+  const msgs = $("#previewMsgs");
+  const text = $("#inpEditor").value;
+  try {
+    const r = await api("/api/inp/check", { body: { text } });
+    if (seq !== rawSeq || !S.raw.on) return;
+    msgs.replaceChildren();
+    S.raw.ok = !!r.ok;
+    S.raw.meta = r.ok ? r.meta : null;
+    if (r.ok) {
+      for (const w of r.meta.warnings) msgs.append(el("div", { class: "msg warn" }, w));
+      const m = r.meta;
+      $("#inpStat").textContent = `${r.lines} 行 ・ maxcas ${m.maxcas ?? "?"} × maxbch ${m.maxbch ?? "?"} ・ タリー出力 ${m.files.length ? m.files.map(f => f.file).join(", ") : "なし"}`;
+    } else {
+      msgs.append(el("div", { class: "msg bad" }, r.error));
+      $("#inpStat").textContent = "";
+    }
+    syncRunButtons();
+    updateEstimate();
+  } catch (e) {
+    if (seq !== rawSeq || !S.raw.on) return;
+    msgs.replaceChildren(el("div", { class: "msg bad" }, `サーバに届きません（${e.message}）`));
+  }
+}
+
+function decodeInp(buf) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch (_) { return new TextDecoder("shift_jis").decode(buf); }   // 日本語 Windows のエディタで保存した .inp
+}
+async function uploadInp(file) {
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { toast("2 MB を超えるファイルは読み込めません", true); return; }
+  if (S.raw.on && $("#inpEditor").value.trim() && !confirm("編集中のテキストを、読み込んだファイルで置き換えますか？")) return;
+  enterRaw(decodeInp(await file.arrayBuffer()), file.name, `${file.name} を読み込みました`);
+}
+
+function bindRawUi() {
+  const ed = $("#inpEditor");
+  $("#btnUploadInp").addEventListener("click", () => $("#fileInp").click());
+  $("#fileInp").addEventListener("change", e => { uploadInp(e.target.files[0]); e.target.value = ""; });
+  $("#btnEditInp").addEventListener("click", () => {
+    if (!S.previewOk) { toast("いまの設定にエラーがあるため、入力を作れません。空のテンプレートから始めるにはファイルをアップロードしてください", true); return; }
+    enterRaw(S.preview.input, "phits.inp", "テキスト編集に切り替えました");
+  });
+  $("#btnLeaveRaw").addEventListener("click", () => {
+    if (ed.value.trim() && !confirm("編集したテキストは破棄され、UI の設定から入力を作り直します。よろしいですか？")) return;
+    leaveRaw();
+  });
+  ed.addEventListener("input", scheduleRawCheck);
+  ed.addEventListener("keydown", e => {
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey) {   // フォーカス移動ではなく字下げ
+      e.preventDefault();
+      ed.setRangeText("  ", ed.selectionStart, ed.selectionEnd, "end");
+      scheduleRawCheck();
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      if (!$("#btnRun").disabled) startRun();
+    }
+  });
+  const card = $("#inpCard");
+  const hasFile = e => [...(e.dataTransfer?.types || [])].includes("Files");
+  card.addEventListener("dragover", e => { if (hasFile(e)) { e.preventDefault(); card.classList.add("drop"); } });
+  card.addEventListener("dragleave", e => { if (!card.contains(e.relatedTarget)) card.classList.remove("drop"); });
+  card.addEventListener("drop", e => {
+    card.classList.remove("drop");
+    if (!hasFile(e)) return;
+    e.preventDefault();
+    uploadInp(e.dataTransfer.files[0]);
+  });
 }
 function renderPropsCell() {
   // セル番号は preview で決まるので、選択中ならヘッダだけ直す
@@ -590,8 +712,9 @@ function renderPropsCell() {
 
 function updateEstimate() {
   const e = $("#estimate");
-  const pr = S.project.parameters;
+  const pr = S.raw.on ? (S.raw.meta || {}) : S.project.parameters;
   const n = pr.maxcas * pr.maxbch;
+  if (!Number.isFinite(n)) { e.textContent = ""; return; }
   // 直近の完了ランの 1 ヒストリーあたり CPU 時間から見積もる
   const last = S.runs.find(r => r.status === "done" && r.summary?.cpu_time_s && r.maxcas && r.maxbch);
   if (!last) { e.textContent = `総ヒストリー ${n.toLocaleString()}`; return; }
@@ -603,10 +726,10 @@ function updateEstimate() {
 // ------------------------------------------------------------------ 実行
 
 async function startRun() {
-  if (!S.previewOk) { toast("入力にエラーがあります", true); return; }
+  if (!(S.raw.on ? S.raw.ok : S.previewOk)) { toast("入力にエラーがあります", true); return; }
   const name = $("#runName").value.trim() || undefined;
   try {
-    const r = await api("/api/runs", { body: { name, project: S.project } });
+    const r = await api("/api/runs", { body: S.raw.on ? { name, inp: $("#inpEditor").value } : { name, project: S.project } });
     toast(`${r.job.name} を${r.job.status === "queued" ? "キューに入れました" : "開始しました"}`);
     $("#runName").value = "";
     followLog(r.job.name);
@@ -780,7 +903,7 @@ function renderRuns() {
       el("td", {}, cb),
       el("td", { class: "nm", onclick: () => openResult(r.name) }, r.name),
       el("td", {}, el("span", { class: `pill ${cls}` }, lab + prog)),
-      el("td", {}, r.title || "", r.sweep ? el("span", { class: "tag" }, `${r.sweep.label} = ${r.sweep.value}`) : null, ...(r.tags || []).map(t => el("span", { class: "tag" }, t))),
+      el("td", {}, r.title || "", r.raw ? el("span", { class: "tag", title: "UI の設定ではなく、.inp のテキストをそのまま実行" }, "直接入力") : null, r.sweep ? el("span", { class: "tag" }, `${r.sweep.label} = ${r.sweep.value}`) : null, ...(r.tags || []).map(t => el("span", { class: "tag" }, t))),
       el("td", { class: "mono small" }, localTime(r.started || r.queued)),
       el("td", { class: "mono small" }, r.summary?.cpu_time_s ? `${dur(r.started, r.finished)} (cpu ${r.summary.cpu_time_s.toFixed(1)} s)` : dur(r.started, r.finished)),
       el("td", {}, actions));
@@ -790,8 +913,16 @@ function renderRuns() {
 }
 
 async function loadRunProject(name) {
-  try { const r = await api(`/api/runs/${encodeURIComponent(name)}`); loadProject(r.project, `${name} の設定`); }
-  catch (e) { toast(e.message, true); }
+  try {
+    const r = await api(`/api/runs/${encodeURIComponent(name)}`);
+    if (r.raw) {   // 直接編集で実行したものは、設定ではなく入力テキストを読み戻す
+      const inp = await api(`/api/runs/${encodeURIComponent(name)}/inp`);
+      enterRaw(inp.text, `${name}.inp`, `${name} の入力ファイルを読み込みました`);
+    } else {
+      if (S.raw.on) leaveRaw();
+      loadProject(r.project, `${name} の設定`);
+    }
+  } catch (e) { toast(e.message, true); }
 }
 async function cancelRun(name) {
   if (!confirm(`${name} を中止しますか？`)) return;
@@ -824,7 +955,7 @@ async function openResult(name, quiet) {
   box.append(el("div", { class: "result-head" },
     el("div", {}, el("h2", {}, `${r.name}  `, el("span", { class: `pill ${cls}` }, lab)), el("div", { class: "small muted" }, r.title || "")),
     el("div", { class: "btns" },
-      el("button", { class: "btn small", onclick: () => loadRunProject(name) }, "設定をエディタに読込"),
+      el("button", { class: "btn small", onclick: () => loadRunProject(name) }, r.raw ? "入力をエディタに読込" : "設定をエディタに読込"),
       el("button", { class: "btn small", onclick: () => followLog(name) }, "ログを表示"),
       el("a", { class: "btn small", href: fileUrl(name, "phits.inp"), target: "_blank" }, "入力ファイル"),
       el("a", { class: "btn small", href: fileUrl(name, "phits.out"), target: "_blank" }, "phits.out"),
@@ -1074,12 +1205,14 @@ function bindUi() {
   $("#btnCompare").addEventListener("click", openCompare);
   $("#histFilter").addEventListener("input", renderRuns);
   $("#btnCopyInp").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText($("#inpPreview").textContent); toast("コピーしました"); } catch (_) { toast("コピーできませんでした", true); }
+    try { await navigator.clipboard.writeText(currentInp()); toast("コピーしました"); } catch (_) { toast("コピーできませんでした", true); }
   });
   $("#btnDlInp").addEventListener("click", () => {
-    const blob = new Blob([$("#inpPreview").textContent], { type: "text/plain" });
-    const a = el("a", { href: URL.createObjectURL(blob), download: "phits.inp" }); a.click();
+    const blob = new Blob([currentInp()], { type: "text/plain" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: S.raw.on ? S.raw.name : "phits.inp" }); a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
+  bindRawUi();
   $("#btnTheme").addEventListener("click", () => {
     const cur = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     const next = cur === "dark" ? "light" : "dark";
@@ -1144,6 +1277,10 @@ async function main() {
   }
   await refreshEnv();
   renderAll();
+  try {   // 前回、直接編集していたテキストを戻す
+    const saved = JSON.parse(localStorage.getItem(RAW_KEY) || "null");
+    if (saved && typeof saved.text === "string" && saved.text.trim()) enterRaw(saved.text, saved.name);
+  } catch (_) { /* noop */ }
   loadPresets();
   updateSliceRange();
   requestAnimationFrame(() => editor.fit());

@@ -125,12 +125,24 @@
       <div id="estimate" class="small muted"></div>
     </section>
 
-    <section class="card">
-      <div class="sub-head"><h2>入力ファイル</h2>
-        <div class="btns"><button class="btn ghost small" id="btnCopyInp">コピー</button><button class="btn ghost small" id="btnDlInp">保存</button></div>
+    <section class="card inp-card" id="inpCard">
+      <div class="sub-head"><h2>入力ファイル <span class="pill run" id="inpModeTag" hidden>直接編集</span></h2>
+        <div class="btns">
+          <button class="btn small" id="btnUploadInp" title="手元の .inp を読み込む（ここへドロップでも可）">アップロード</button>
+          <button class="btn small" id="btnEditInp" title="いまの入力をテキストとして直接編集する">テキスト編集</button>
+          <button class="btn ghost small" id="btnCopyInp">コピー</button>
+          <button class="btn ghost small" id="btnDlInp">保存</button>
+          <input type="file" id="fileInp" accept=".inp,.in,.txt,text/plain" hidden>
+        </div>
+      </div>
+      <div id="rawBar" class="rawbar small" hidden>
+        <span>テキストをそのまま実行します。左の設定・図形の変更は反映されません。</span>
+        <button class="btn ghost small" id="btnLeaveRaw">UI の設定に戻す</button>
       </div>
       <div id="previewMsgs"></div>
       <pre class="inp" id="inpPreview">…</pre>
+      <textarea class="inp-edit mono" id="inpEditor" spellcheck="false" wrap="off" autocomplete="off" hidden></textarea>
+      <div class="small muted" id="inpStat" hidden></div>
     </section>
 
     <section class="card">

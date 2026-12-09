@@ -25,7 +25,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import inpgen, outparse, platform_
+from . import inpgen, outparse, platform_, rawinp
 from .config import CFG, ROOT
 from .util import BadRequest, dir_size, now_iso, read_json, write_json
 
@@ -155,35 +155,79 @@ def _write_job(d, **kw):
     return job
 
 
-def prepare(name, project, extra=None):
-    """入力を作ってディレクトリに書く（まだ起動しない）。"""
-    text, meta = inpgen.generate(project)
+def _encode_inp(text):
+    """PHITS に渡すバイト列。ASCII ならそのまま、日本語入りは Windows では cp932、他は UTF-8。"""
+    if text.isascii():
+        return text.encode("ascii")
+    if os.name == "nt":
+        try:
+            return text.encode("cp932")
+        except UnicodeEncodeError:
+            pass
+    return text.encode("utf-8")
+
+
+def decode_inp(raw):
+    for enc in ("utf-8", "cp932"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def prepare(name, project, extra=None, raw=None):
+    """入力を作ってディレクトリに書く（まだ起動しない）。
+
+    raw = (text, meta) のときは project を使わず、その入力をそのまま書く（直接編集・アップロード）。
+    """
+    if raw:
+        text, meta = raw
+    else:
+        text, meta = inpgen.generate(project)
     d = RUNS / name
     if d.exists():
         raise FileExistsError(name)
     d.mkdir(parents=True)
-    write_json(d / "project.json", project)
-    (d / "phits.inp").write_text(text, encoding="ascii", newline="\n")
+    if not raw:
+        write_json(d / "project.json", project)
+    (d / "phits.inp").write_bytes(_encode_inp(text).replace(b"\r\n", b"\n"))
     write_json(d / "meta.json", meta)
     (d / "phits.in").write_text("file=phits.inp\n", encoding="ascii")
     job = {"name": name, "status": "queued", "queued": now_iso(),
            "warnings": meta["warnings"], "maxbch": meta["maxbch"], "maxcas": meta["maxcas"],
-           "omp": meta["omp"], "title": project.get("title", "")}
+           "omp": meta["omp"], "title": meta["title"] if raw else project.get("title", "")}
+    if raw:
+        job["raw"] = True
     if extra:
         job.update(extra)
     write_json(d / "job.json", job)
     return job
 
 
-def start_run(name, project, extra=None):
+def start_run(name, project, extra=None, raw=None):
     check_name(name)
     if not phits_exe():
         raise BadRequest(f"PHITS の実行ファイルが見つかりません（{CFG['phits_path']}/bin）")
     with LOCK:
-        job = prepare(name, project, extra)
+        job = prepare(name, project, extra, raw)
         QUEUE.append(name)
         _pump_queue()
         return read_json(RUNS / name / "job.json", job)
+
+
+def start_raw_run(name, text):
+    """手書き・アップロードの .inp をそのまま実行する。"""
+    return start_run(name, None, raw=rawinp.scan(text))
+
+
+def read_inp(name):
+    """実行に使った入力ファイルの中身（エディタに読み戻す用）。"""
+    p = run_dir(name) / "phits.inp"
+    if not p.is_file():
+        raise FileNotFoundError(name)
+    return {"name": name, "text": decode_inp(p.read_bytes()),
+            "raw": bool((read_json(p.parent / "job.json", {}) or {}).get("raw"))}
 
 
 def _launch(name):
@@ -467,7 +511,7 @@ def run_info(name, full=False):
         "finished": job.get("finished"), "exit_code": job.get("exit_code"),
         "error": job.get("error"), "warnings": job.get("warnings", []),
         "notes": job.get("notes", ""), "tags": job.get("tags", []),
-        "sweep": job.get("sweep"), "summary": job.get("summary"),
+        "sweep": job.get("sweep"), "summary": job.get("summary"), "raw": bool(job.get("raw")),
         "maxbch": job.get("maxbch"), "maxcas": job.get("maxcas"),
         "progress": read_progress(d, job) if status == "running" else None,
         "png": sorted(p.name for p in d.glob("*.png")),

@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from phitscon import __version__, inpgen, jobs
+from phitscon import __version__, inpgen, jobs, rawinp
 from phitscon.config import CFG, ROOT
 from phitscon.materials import public_library
 from phitscon.util import BadRequest
@@ -41,7 +41,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         quiet = (self.path.startswith("/assets/") or self.path in ("/api/runs", "/api/env")
-                 or "/log?" in self.path or self.path == "/api/preview")
+                 or "/log?" in self.path or self.path in ("/api/preview", "/api/inp/check"))
         if not quiet:
             sys.stderr.write("%s  %s %s\n" % (datetime.now().strftime("%H:%M:%S"),
                                               self.command, self.path))
@@ -124,6 +124,9 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/runs/([^/]+)/log$", p)
             if m:
                 return self.send_json(jobs.read_log(m.group(1), q.get("offset", ["0"])[0]))
+            m = re.match(r"^/api/runs/([^/]+)/inp$", p)
+            if m:
+                return self.send_json(jobs.read_inp(m.group(1)))
             m = re.match(r"^/api/runs/([^/]+)/download$", p)
             if m:
                 tmp = jobs.make_zip(m.group(1))
@@ -182,10 +185,19 @@ class Handler(BaseHTTPRequestHandler):
                 except BadRequest as e:
                     return self.send_json({"ok": False, "error": str(e)})
                 return self.send_json({"ok": True, "input": text, "meta": meta})
+            if p == "/api/inp/check":
+                try:
+                    text, meta = rawinp.scan(body.get("text"))
+                except BadRequest as e:
+                    return self.send_json({"ok": False, "error": str(e)})
+                return self.send_json({"ok": True, "meta": meta, "lines": text.count("\n")})
             if p == "/api/runs":
                 name = body.get("name") or datetime.now().strftime("run-%Y%m%d-%H%M%S")
                 name = jobs.unique_name(jobs.check_name(name))
-                job = jobs.start_run(name, body.get("project"))
+                if body.get("inp") is not None:      # 直接編集・アップロードした .inp をそのまま実行
+                    job = jobs.start_raw_run(name, body["inp"])
+                else:
+                    job = jobs.start_run(name, body.get("project"))
                 return self.send_json({"ok": True, "job": job}, 201)
             if p == "/api/runs/sweep":
                 return self.send_json(jobs.start_sweep(body.get("base") or "sweep",
