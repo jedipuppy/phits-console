@@ -8,11 +8,13 @@ PHITS Simulation Console — ローカル API サーバ
 Python 3.8+ の標準ライブラリだけで動く。matplotlib の図と eps の回転には
 numpy / matplotlib / Pillow の入った Python が要る（config.json の plot_python）。
 既定では 127.0.0.1 にしかバインドしない。認証が無いので LAN に公開しないこと。
+ほかのサイトのページからの要求は phitscon/guard.py で断る。
 """
 
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 from datetime import datetime
@@ -20,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from phitscon import __version__, inpgen, jobs, rawinp
+from phitscon import __version__, guard, inpgen, jobs, rawinp
 from phitscon.config import CFG, ROOT
 from phitscon.materials import public_library
 from phitscon.util import BadRequest
@@ -51,9 +53,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(length))
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        # ほかのサイトのページから、画像などとして読み込む・枠に埋め込むのを防ぐ
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -80,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_body(self):
         n = int(self.headers.get("Content-Length") or 0)
+        if n < 0:
+            raise BadRequest("Content-Length が不正です")
         if n > 20 * 1024 * 1024:
             raise BadRequest("リクエストが大きすぎます")
         raw = self.rfile.read(n) if n else b""
@@ -96,11 +101,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "forbidden"}, 403)
         return self.send_file(target)
 
-    # ---- ルーティング
-    def do_OPTIONS(self):
-        self._headers(204, "text/plain", 0)
+    def refused(self):
+        """送り元を確かめ、断ったら True。"""
+        r = guard.refusal(self.command, self.headers, self.server.bind_host)
+        if not r:
+            return False
+        code, why = r
+        try:      # 本文を読み残して閉じると、相手に理由が届かないことがある
+            self.read_body()
+        except (BadRequest, ValueError):
+            pass
+        sys.stderr.write("%s  断りました: %s（Host=%r Origin=%r）\n" % (
+            datetime.now().strftime("%H:%M:%S"), why,
+            self.headers.get("Host"), self.headers.get("Origin")))
+        self.send_json({"error": why}, code)
+        return True
 
+    # ---- ルーティング
     def do_GET(self):
+        if self.refused():
+            return
         u = urlparse(self.path)
         p, q = unquote(u.path), parse_qs(u.query)
         try:
@@ -170,6 +190,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": f"{e.__class__.__name__}: {e}"}, 500)
 
     def do_POST(self):
+        if self.refused():
+            return
         p = urlparse(self.path).path
         try:
             body = self.read_body()
@@ -242,6 +264,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": f"{e.__class__.__name__}: {e}"}, 500)
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, host, port):
+        self.bind_host = host
+        if ":" in host:      # ::1 など
+            self.address_family = socket.AF_INET6
+        super().__init__((host, port), Handler)
+
+
 def main():
     host, port = CFG["host"], int(CFG["port"])
     args = sys.argv[1:]
@@ -259,9 +291,9 @@ def main():
     for d in (jobs.RUNS, jobs.STATE):
         d.mkdir(parents=True, exist_ok=True)
     env = jobs.env_info()
-    srv = ThreadingHTTPServer((host, port), Handler)
-    srv.daemon_threads = True
-    print(f"PHITS Console {__version__}  →  http://{'localhost' if host == '127.0.0.1' else host}:{port}")
+    srv = Server(host, port)
+    shown = "localhost" if host == "127.0.0.1" else f"[{host}]" if ":" in host else host
+    print(f"PHITS Console {__version__}  →  http://{shown}:{port}")
     print(f"  OS          : {env['os']}")
     print(f"  PHITS       : {env['phits_exe'] or 'NOT FOUND (' + env['phits_path'] + ')'}")
     print(f"  Ghostscript : {env['ghostscript'] or 'NOT FOUND（ANGEL 図の png 化ができません）'}")

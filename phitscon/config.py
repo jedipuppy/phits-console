@@ -24,6 +24,7 @@ DEFAULTS = {
     "omp_threads": 0,         # 0 = OpenMP 版を使わない（シングル版）
     "host": "127.0.0.1",
     "port": 8766,
+    "allowed_hosts": [],      # LAN に出すとき、localhost・PC 名・IP アドレス以外で開く名前
     "run_timeout_s": 0,       # 0 = 無制限
 }
 
@@ -55,6 +56,8 @@ def load():
         cfg["max_concurrent"] = int(os.environ["PHITSCON_MAX_CONCURRENT"])
     cfg["max_concurrent"] = max(1, int(cfg["max_concurrent"]))
     cfg["omp_threads"] = max(0, int(cfg["omp_threads"]))
+    if isinstance(cfg["allowed_hosts"], str):
+        cfg["allowed_hosts"] = [cfg["allowed_hosts"]]
     return cfg
 
 

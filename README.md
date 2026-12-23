@@ -48,6 +48,8 @@ python server.py 8800       # ポート指定
 | `ghostscript` / `plot_python` | Ghostscript と matplotlib 入り Python のパス |
 | `max_concurrent` | 同時に走らせる本数 |
 | `run_timeout_s` | 1 本あたりの時間制限（0 = なし） |
+| `host` / `port` | 待ち受けるアドレスとポート（既定 `127.0.0.1` / `8766`） |
+| `allowed_hosts` | `host` を変えて LAN に出すとき、`localhost`・PC 名・IP アドレス以外の名前で開くなら、その名前のリスト（例 `["phits.example.lan"]`） |
 
 Windows と Linux の違い（実行ファイル名、プロセスの止め方、Ghostscript の名前）は `phitscon/platform_.py` に閉じ込めている。
 
@@ -64,6 +66,7 @@ Windows と Linux の違い（実行ファイル名、プロセスの止め方�
 server.py              HTTP サーバ（API と静的ファイル）
 phitscon/
   config.py            config.json と既定値
+  guard.py             要求の送り元の確認（ほかのサイトからの操作を断る）
   platform_.py         Windows / Linux の差分
   inpgen.py            project JSON → phits.inp（許可リストで検証）
   jobs.py              キュー・起動・キャンセル・後処理・履歴・スイープ
@@ -81,8 +84,11 @@ tests/                 python -m unittest discover -s tests
 ## 安全のために
 
 - 既定では 127.0.0.1 にしか bind しない。認証は無いので LAN に公開しないこと。
-- ブラウザからは構造化された設定（JSON）しか受け取らず、入力テキストはサーバ側で組み立てる。
-  数値・粒子名・ファイル名は許可リストで検証するので、`file=` などで任意のパスに書かせることはできない。
+- 同じブラウザで開いたほかのサイトのページから操作されないように、送り元（`Host` と `Origin`）を確かめ、
+  コンソール自身の画面から来た要求だけを通す。断った要求は、起動した窓に「断りました」と出る。
+- 画面の設定から作る入力は、サーバ側で組み立てる。数値・粒子名・ファイル名は許可リストで検証する。
+- 直接編集・アップロードした `.inp` は、中身をほぼそのまま PHITS に渡す。`file =` や `infl:` の
+  絶対パスと `..` は断るが、PHITS の書き方をすべて調べるわけではない。出どころのわからない `.inp` は実行しないこと。
 - ファイル配信は各実行ディレクトリ直下（と `plots/`）の決まった拡張子だけ。
 
 ## 既知の制限

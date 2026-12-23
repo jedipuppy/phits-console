@@ -4,7 +4,7 @@ import { AX, BODY_TYPES, PARAM_HELP, VIEWS, bbox, mirror, unionBox, validBody, v
 import { el, energyUnit, numInput, renderMaterials, renderParams, renderPresets, renderSource, renderTallies } from "./forms.js";
 import { CMAP_NAMES, Chart1D, Heatmap, blockToSeries, fmtE } from "./plots.js";
 
-const API = location.protocol === "file:" ? "http://127.0.0.1:8766" : "";
+const API = "";   // 画面を配ったサーバ自身。ほかの場所のページからの要求はサーバが断る
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LS_KEY = "phitscon.project.v1";
