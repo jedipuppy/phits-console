@@ -16,20 +16,36 @@
 </script>
 </head>
 <body>
+<script>
+  // 最初に出す画面。アドレスの #easy / #detail、前回の選択、の順に決める。
+  // どちらも無いときは「かんたん」。前からの設定が残っている人は「くわしい」のまま
+  document.body.dataset.mode = (() => {
+    const h = location.hash.slice(1);
+    if (h === "easy" || h === "detail") return h;
+    try { return localStorage.getItem("phitscon.mode") || (localStorage.getItem("phitscon.project.v1") ? "detail" : "easy"); } catch (_) { return "easy"; }
+  })();
+</script>
 
 <header class="top">
   <div class="brand">
     <span class="kicker">PHITS Simulation Console</span>
     <h1>PHITS コンソール</h1>
   </div>
+  <div class="mode" id="modeSeg" role="group" aria-label="画面の種類">
+    <button type="button" data-mode="easy">かんたん</button>
+    <button type="button" data-mode="detail">くわしい</button>
+  </div>
   <div class="status" id="env"><span class="pill">接続中…</span></div>
   <div class="top-actions">
     <button class="btn ghost small" id="btnTheme" title="テーマ切替">◐</button>
-    <a class="btn ghost small" href="plan.html" target="_blank">計画書</a>
+    <a class="btn ghost small only-detail" href="plan.html" target="_blank">計画書</a>
   </div>
 </header>
 
-<main class="workspace">
+<!-- 「かんたん」画面。中身は assets/easy.js が作る -->
+<main class="easy only-easy" id="easy"></main>
+
+<main class="workspace only-detail">
 
   <!-- ================= 左: 設定 ================= -->
   <aside class="side left card">
@@ -154,7 +170,7 @@
 </main>
 
 <!-- ================= 履歴・結果 ================= -->
-<section class="card history">
+<section class="only-detail card history">
   <div class="sub-head">
     <h2>履歴</h2>
     <div class="btns">
@@ -170,7 +186,7 @@
   </div>
 </section>
 
-<section class="card result" id="result" hidden></section>
+<section class="card result only-detail" id="result" hidden></section>
 
 <dialog id="sweepDlg" class="dlg">
   <form method="dialog">

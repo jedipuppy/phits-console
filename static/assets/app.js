@@ -2,6 +2,7 @@
 import { Editor2D, fmtNum } from "./geom/editor2d.js";
 import { AX, BODY_TYPES, PARAM_HELP, VIEWS, bbox, mirror, unionBox, validBody, volume } from "./geom/shapes.js";
 import { cellText, el, energyUnit, numInput, renderMaterials, renderParams, renderPresets, renderSource, renderTallies } from "./forms.js";
+import { initEasy } from "./easy.js";
 import { CMAP_NAMES, Chart1D, Heatmap, blockToSeries, fmtE } from "./plots.js";
 
 const API = "";   // 画面を配ったサーバ自身。ほかの場所のページからの要求はサーバが断る
@@ -1286,7 +1287,11 @@ function bindUi() {
     editor.invalidate(); S.view3d && S.view3d.update();
   });
 
+  $$("#modeSeg button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (["easy", "detail"].includes(h)) setMode(h); });
+
   window.addEventListener("keydown", e => {
+    if (document.body.dataset.mode === "easy") return;   // 隠れている図形を、キーで動かさない
     const tag = (e.target.tagName || "").toLowerCase();
     if (["input", "textarea", "select"].includes(tag) || e.target.isContentEditable) return;
     if (document.querySelector("dialog[open]")) return;
@@ -1313,6 +1318,28 @@ function bindUi() {
   window.addEventListener("keyup", e => { if (e.key === " ") editor.spaceDown = false; });
 }
 
+// ------------------------------------------------------------------ 「かんたん」と「くわしい」
+
+let easy = null;
+function setMode(mode) {
+  const was = document.body.dataset.mode;
+  document.body.dataset.mode = mode;
+  try { localStorage.setItem("phitscon.mode", mode); } catch (_) { /* noop */ }
+  $$("#modeSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+  if (was === mode) return;
+  if (mode === "easy") { easy && easy.refresh(); return; }
+  requestAnimationFrame(() => { editor.resize(); editor.fit(); S.view3d && S.view3d.fit(); });
+}
+
+// 「かんたん」の設定を「くわしい」で開く。いまの設定は「元に戻す」で戻せる
+function openInDetail(project) {
+  if (S.raw.on && !confirm("直接編集している入力ファイルを閉じて、この設定を開きますか？")) return;
+  if (S.raw.on) leaveRaw();
+  setMode("detail");
+  loadProject(project, "「かんたん」の設定");
+  window.scrollTo({ top: 0 });
+}
+
 async function init3d() {
   const { loadThree, View3D } = await import("./geom/view3d.js");
   const ok = await loadThree();
@@ -1332,6 +1359,7 @@ async function main() {
   try { const t = localStorage.getItem("phitscon.theme"); if (t) document.documentElement.dataset.theme = t; } catch (_) { /* noop */ }
   S.project = loadSaved();
   bindUi();
+  setMode(document.body.dataset.mode);
   setTool("select");
   try {
     S.schema = await api("/api/schema");
@@ -1351,6 +1379,7 @@ async function main() {
   requestAnimationFrame(() => editor.fit());
   init3d();
   await refreshRuns();
+  easy = initEasy({ S, api, toast, openDetail: openInDetail });
   const running = S.runs.find(r => ["running", "queued"].includes(r.status));
   if (running) followLog(running.name);
   setInterval(refreshRuns, 3000);
