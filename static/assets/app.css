@@ -113,6 +113,7 @@ input.bad{border-color:var(--bad);background:var(--bad-soft)}
 .msg.ok{background:var(--ok-soft);color:var(--ok)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{border:1px solid var(--rule);border-radius:999px;padding:1px 9px;font-size:11.5px;cursor:pointer;user-select:none;background:var(--panel)}
+button.chip{font-family:inherit;color:inherit;line-height:1.7}
 .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 hr.sep{border:0;border-top:1px solid var(--rule-2);margin:10px 0}
 
@@ -242,3 +243,7 @@ textarea.notes{width:100%;min-height:60px}
   .slice input[type=range]{width:100px}
   .hint{display:none}
 }
+.extra{margin-top:14px;border-top:1px solid var(--rule-2);padding-top:10px}
+.extra summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+.extra textarea{width:100%;font-size:12px}
+.coincidence dd{white-space:normal}

@@ -2,7 +2,8 @@
 project JSON → PHITS 入力ファイル。
 
 クライアントからは構造化された project JSON だけを受け取り、ここで許可リストに
-沿って検証してから入力テキストを組み立てる。自由記述の入力テキストは受け取らない。
+沿って検証してから入力テキストを組み立てる。自由記述は project["extra"]（PHITS の文の
+書き足し）だけで、extra.py が直接編集と同じ検査に通してから入れる。
 
 ジオメトリの約束（plan.html の 06 節）:
   - bodies の配列順が描画の優先度。後ろの body ほど前面に来る。
@@ -19,6 +20,7 @@ import colorsys
 import math
 import re
 
+from . import srckinds
 from .materials import ELEMENTS, LIBRARY
 from .util import BadRequest
 
@@ -58,20 +60,24 @@ TALLY_TYPES = {
                            "r-z": ["rz", "z", "r", "eng"], "reg": ["reg", "eng"]}},
     "t-cross":   {"mesh": ["r-z", "xyz"], "units": [1, 2, 3],
                   "axis": {"r-z": ["eng", "z", "r"], "xyz": ["eng", "xy"]}},
+    "t-deposit2": {"mesh": ["reg"], "units": [1], "axis": {"reg": ["e12"]}},
 }
+TALLY_NAMES = {"t-track": "T-Track", "t-deposit": "T-Deposit", "t-cross": "T-Cross",
+               "t-deposit2": "T-Deposit2"}
 UNIT_LABELS = {
     "t-track": {1: "1/cm^2/source", 2: "1/cm^2/MeV/source", 3: "1/cm^2/lethargy/source",
                 4: "cm/source"},
     "t-deposit": {0: "Gy/source", 1: "MeV/cm^3/source", 2: "MeV/source",
                   5: "J/m^3/source", 3: "counts/source (pulse height)"},
     "t-cross": {1: "1/cm^2/source", 2: "1/cm^2/MeV/source", 3: "1/cm^2/lethargy/source"},
+    "t-deposit2": {1: "counts/source"},
 }
 
 LIMITS = {
     "coord": 1e6,        # cm
     "maxcas": 10**9, "maxbch": 10**6,
     "bodies": 200, "materials": 60, "tallies": 12, "sources": 8,
-    "mesh_n": 2000, "mesh_2d": 1_000_000, "ne": 1000,
+    "mesh_n": 2000, "mesh_2d": 1_000_000, "ne": 1000, "ne2": 200,
 }
 
 SURF_WORLD = 999
@@ -80,11 +86,13 @@ CELL_VOID, CELL_OUT = 900, 901
 
 def schema():
     """UI がフォームを組み立てるための情報。"""
+    from . import extra   # extra → rawinp → inpgen と読み込むので、ここで読む
     return {
         "particles": PARTICLES, "tally_parts": TALLY_PARTS,
         "bodies": BODY_PARAMS, "s_types": {str(k): v for k, v in S_TYPES.items()},
         "tallies": TALLY_TYPES, "unit_labels": UNIT_LABELS,
         "elements": ELEMENTS, "limits": LIMITS,
+        "sources": srckinds.schema(), "extra_templates": extra.TEMPLATES,
     }
 
 
@@ -303,11 +311,21 @@ def _validate_material(m, k):
 
 # ---------------------------------------------------------------- 線源
 
-def _validate_source(s, k, n_src):
+def _validate_source(s, k, n_src, geo_box):
     if not isinstance(s, dict):
         raise BadRequest(f"線源 {k + 1}: 形式が不正です")
+    kind = _choice(s.get("kind", "beam"), srckinds.KINDS, f"線源 {k + 1} の種類")
+    if kind == "cosmic":
+        c, ctr, radius, warn = srckinds.validate_cosmic(s, k, _num, geo_box)
+        return {"kind": kind, "s_type": 9, "x0": ctr[0], "y0": ctr[1], "z0": ctr[2],
+                "r1": radius, "r2": radius, "dir": "iso", "parts": c.pop("parts"), "cosmic": c,
+                "warn": warn}
     st = _choice(_num(s.get("s_type", 1), "s-type", integer=True), list(S_TYPES), "s-type")
-    out = {"s_type": st, "proj": _proj(s.get("proj", "proton"))}
+    out = {"kind": kind, "s_type": st}
+    if kind == "ri":
+        out.update(srckinds.validate_ri(s, k, _num, ELEMENTS))
+    else:
+        out["proj"] = _proj(s.get("proj", "proton"))
     for key in S_TYPES[st]:
         default = 0.0
         if st == 13 and key == "z1":
@@ -339,8 +357,12 @@ def _validate_source(s, k, n_src):
         out["dir"] = d
     else:
         out["dir"] = _num(d, "dir（方向余弦）", -1, 1)
+        if s.get("phi") not in (None, "") and abs(out["dir"]) < 1:
+            out["phi"] = _num(s.get("phi"), "phi（方位角）", -360, 360)
     if s.get("dom") not in (None, "", 0):
         out["dom"] = _num(s.get("dom"), "dom（広がり角）", 0, 180)
+    if kind == "ri":
+        return out
 
     e = s.get("energy") or {"mode": "mono", "e0": s.get("e0", 100)}
     mode = _choice(e.get("mode", "mono"), ["mono", "gauss", "hist"], "エネルギー分布")
@@ -375,18 +397,35 @@ def _validate_source(s, k, n_src):
     return out
 
 
-def _source_z_planes(bodies, world):
-    """z 方向に垂直な境界面の位置（軸に平行な形状のみ）。"""
-    zs = set()
+def _source_planes(bodies):
+    """x, y, z それぞれに垂直な境界面の位置（軸に平行な形状のみ）。"""
+    planes = {"x": set(), "y": set(), "z": set()}
     for b in bodies:
         t, p = b["type"], b["p"]
         if t == "RPP":
-            zs.update((p[4], p[5]))
-        elif t in ("RCC", "TRC") and p[3] == 0 and p[4] == 0:
-            zs.update((p[2], p[2] + p[5]))
-    if world:
-        zs.update((world[4], world[5]))
-    return zs
+            for d, ax in enumerate("xyz"):
+                planes[ax].update((p[2 * d], p[2 * d + 1]))
+        elif t in ("RCC", "TRC"):
+            h = p[3:6]
+            for d, ax in enumerate("xyz"):
+                if h[d] and not any(h[e] for e in range(3) if e != d):
+                    planes[ax].update((p[d], p[d] + h[d]))
+    return planes
+
+
+def _shift_off_planes(s, k, planes, warnings):
+    """面にちょうど乗る面線源は 0.001 cm ずらす（crucial_notice）。"""
+    d, phi = s["dir"], math.radians(s.get("phi", 0))
+    side = 0 if isinstance(d, str) else math.sqrt(max(0.0, 1 - d * d))
+    along = {"z": 0 if isinstance(d, str) else d, "x": side * math.cos(phi), "y": side * math.sin(phi)}
+    for ax in {1: "z", 13: "z", 2: "zxy"}.get(s["s_type"], ""):
+        a, b = ax + "0", ax + "1"
+        if s[a] != s[b] or s[a] not in planes[ax]:
+            continue
+        # ビームの手前側へ。向きの無い線源は + 側へ
+        shift = -0.001 if not isinstance(d, str) and along[ax] > -1e-9 else 0.001
+        warnings.append(f"線源 {k + 1} が境界面 {ax}={fmt(float(s[a]))} に乗っていたので {shift:+g} cm ずらしました")
+        s[a] = s[b] = s[a] + shift
 
 
 # ---------------------------------------------------------------- タリー
@@ -404,7 +443,8 @@ def _mesh_axis(t, key, what, lo=None):
     return {"min": a, "max": b, "n": n}
 
 
-def _validate_tally(t, k, bodies_by_id, auto_box, src_center=(0.0, 0.0, 0.0)):
+def _validate_tally(t, k, bodies_by_id, auto_box, src_center=(0.0, 0.0, 0.0),
+                    emax_default=1e3):
     if not isinstance(t, dict):
         raise BadRequest(f"タリー {k + 1}: 形式が不正です")
     tt = _choice(t.get("type"), list(TALLY_TYPES), f"タリー {k + 1} の種類")
@@ -467,6 +507,9 @@ def _validate_tally(t, k, bodies_by_id, auto_box, src_center=(0.0, 0.0, 0.0)):
         out["z"] = _mesh_axis(z, "z", f"{where} の z")
     else:  # reg
         regs = t.get("reg") or []
+        if tt == "t-deposit2" and (not isinstance(regs, list) or len(regs) != 2 or regs[0] == regs[1]
+                                   or not all(regs)):
+            raise BadRequest(f"{where}: 検出器にする body を、ちょうど 2 つ選んでください")
         if not isinstance(regs, list) or not regs:
             raise BadRequest(f"{where}: 対象の body を 1 つ以上選んでください")
         clean = []
@@ -482,13 +525,18 @@ def _validate_tally(t, k, bodies_by_id, auto_box, src_center=(0.0, 0.0, 0.0)):
         scale = _choice(e.get("scale", "log" if axis == "eng" else "lin"), ["log", "lin"], "エネルギー刻み")
         ne = _num(e.get("n", 50 if axis == "eng" else 1), f"{where} のエネルギー分割数",
                   1, LIMITS["ne"], integer=True)
-        emin = _num(e.get("min", 1e-3 if scale == "log" else 0), f"{where} の emin", 0, 1e7)
-        emax = _num(e.get("max", 1e3), f"{where} の emax", 0, 1e7)
+        emin = _num(e.get("min", 1e-3 if scale == "log" else 0), f"{where} の emin", 0, 1e8)
+        emax = _num(e.get("max", emax_default), f"{where} の emax", 0, 1e8)
         if emin >= emax:
             raise BadRequest(f"{where}: emin < emax にしてください")
         if scale == "log" and emin <= 0:
             raise BadRequest(f"{where}: 対数刻みでは emin を正にしてください")
         out["e"] = {"scale": scale, "n": ne, "min": emin, "max": emax}
+    if tt == "t-deposit2":
+        # 結果の画面で閾値を動かせるように、等間隔のビンにする
+        out["e"] = {"scale": "lin", "min": 0.0,
+                    "n": _num(e.get("n", 40), f"{where} の分割数", 2, LIMITS["ne2"], integer=True),
+                    "max": _num(e.get("max", 20), f"{where} の最大エネルギー", 1e-6, 1e7)}
     if tt == "t-deposit":
         out["output"] = "deposit" if axis == "eng" else "dose"
         if axis == "eng":
@@ -516,7 +564,7 @@ def validate(project):
     params = {
         "maxcas": _num(pr.get("maxcas", 1000), "maxcas", 1, LIMITS["maxcas"], integer=True),
         "maxbch": _num(pr.get("maxbch", 10), "maxbch", 1, LIMITS["maxbch"], integer=True),
-        "negs": _choice(_num(pr.get("negs", -1), "negs", integer=True), [-1, 0, 1], "negs"),
+        "negs": _choice(_num(pr.get("negs", -1), "negs", integer=True), [-1, 0, 1, 2], "negs"),
         "e_mode": _choice(_num(pr.get("e_mode", 0), "e-mode", integer=True), [0, 1, 2], "e-mode"),
         "rseed": _num(pr.get("rseed", 0), "rseed", -1e9, 1e9),
         "nucdata": _choice(_num(pr.get("nucdata", 1), "nucdata", integer=True), [0, 1], "nucdata"),
@@ -553,9 +601,10 @@ def validate(project):
         raise BadRequest("線源を 1 つ以上設定してください")
     if len(sl) > LIMITS["sources"]:
         raise BadRequest(f"線源は {LIMITS['sources']} 個までです")
-    sources = [_validate_source(s, k, len(sl)) for k, s in enumerate(sl)]
-
     geo_box = _bbox_union([b["bbox"] for b in bodies])
+    sources = [_validate_source(s, k, len(sl), geo_box) for k, s in enumerate(sl)]
+    kind = srckinds.check_mix(sources)
+
     wd = project.get("world") or {}
     margin = _num(wd.get("margin", 10), "world の余白", 0, 1e5)
 
@@ -565,7 +614,9 @@ def validate(project):
     bodies_by_id = {b["id"]: b for b in bodies}
     sc = _source_bbox(sources[0])
     src_center = ((sc[0] + sc[1]) / 2, (sc[2] + sc[3]) / 2, (sc[4] + sc[5]) / 2)
-    tallies = [_validate_tally(t, k, bodies_by_id, geo_box, src_center) for k, t in enumerate(tl)]
+    emax_default = 1e8 if kind == "cosmic" else 1e3
+    tallies = [_validate_tally(t, k, bodies_by_id, geo_box, src_center, emax_default)
+               for k, t in enumerate(tl)]
 
     # world: ジオメトリ・線源・タリー範囲を全部囲む
     boxes = [geo_box]
@@ -590,7 +641,8 @@ def validate(project):
     geom_check = project.get("geom_check")
     return {"title": title, "params": params, "materials": materials, "bodies": bodies,
             "sources": sources, "tallies": tallies, "world": world, "geo_box": geo_box,
-            "mat_by_id": mat_by_id, "geom_check": geom_check,
+            "mat_by_id": mat_by_id, "geom_check": geom_check, "kind": kind,
+            "extra": project.get("extra") or "",
             "omp": _num(pr.get("omp", 0), "OpenMP スレッド数", 0, 256, integer=True)}
 
 
@@ -651,6 +703,73 @@ def _cell_numbers(bodies):
     return {b["id"]: 100 + k + 1 for k, b in enumerate(bodies)}
 
 
+def _energy_lines(e):
+    if e["mode"] == "mono":
+        return [f"       e0 = {fmt(e['e0']):<16}  # energy [MeV or MeV/n]"]
+    if e["mode"] == "gauss":
+        return ["   e-type = 2                 # gaussian energy distribution",
+                f"      eg0 = {fmt(e['eg0']):<16}  # center [MeV]",
+                f"      eg1 = {fmt(e['eg1']):<16}  # FWHM [MeV]",
+                f"      eg2 = {fmt(e['eg2']):<16}  # lower cut [MeV]",
+                f"      eg3 = {fmt(e['eg3']):<16}  # upper cut [MeV]"]
+    return ["   e-type = 1                 # histogram (lower edge, weight)",
+            f"       ne = {len(e['bins'])}",
+            *[f"            {fmt(lo)}  {fmt(w)}" for lo, w in e["bins"]],
+            f"            {fmt(e['emax'])}"]
+
+
+def _source_section(v, warnings):
+    """[Source]。RI・宇宙線は 1 つの設定から粒子ごとの <source> を並べる。"""
+    kind, sources = v["kind"], v["sources"]
+    per_second = kind in srckinds.PER_SECOND
+    multi = per_second or len(sources) > 1
+    planes = _source_planes(v["bodies"])
+    P = v["params"]
+    L = ["[ Source ]"]
+    if per_second:
+        L.append(f"  totfact = {srckinds.totfact(kind, sources):.8g}   # results are given per second")
+    elif multi:
+        L.append("  totfact = 1.0")
+    for k, s in enumerate(sources):
+        _shift_off_planes(s, k, planes, warnings)
+        if s.get("warn"):
+            warnings.append(s["warn"])
+        if s["s_type"] in (1, 13) and s["z0"] == s["z1"] and s["r0" if s["s_type"] == 1 else "r1"] > 0 \
+                and not isinstance(s["dir"], str) and abs(s["dir"]) < 0.5:
+            warnings.append(f"線源 {k + 1}: 円盤は z 軸に垂直なので、横向きに飛ばすと薄い線のようなビームになります。"
+                            "横向きの太いビームは「2: 直方体・長方形」で作ってください")
+        for part in s["parts"] if per_second else [s["proj"]]:
+            if multi:
+                L.append(f"<source> = {'1.0' if per_second else fmt(s['ratio'])}")
+            L.append(f"   s-type = {s['s_type']:>5}             # source shape")
+            L.append(f"     proj = {part:<16}  # kind of incident particle")
+            for key in S_TYPES[s["s_type"]]:
+                L.append(f"   {key:>6} = {fmt(s[key]):<16}  # [cm]")
+            d = s["dir"]
+            L.append(f"      dir = {d if isinstance(d, str) else fmt(d):<16}  # direction cosine to +z (all: isotropic)")
+            if "phi" in s:
+                L.append(f"      phi = {fmt(s['phi']):<16}  # azimuth from +x [deg]")
+            if "dom" in s:
+                L.append(f"      dom = {fmt(s['dom']):<16}  # solid angle [deg]")
+            if kind == "ri":
+                L += srckinds.ri_lines(s, part, fmt)
+            elif kind == "cosmic":
+                L += srckinds.cosmic_lines(s, fmt)
+            else:
+                L += _energy_lines(s["energy"])
+    L.append("")
+    if kind == "cosmic" and P["negs"] != 2:
+        warnings.append("宇宙線では、電子・光子の計算を「2: EGS5（高エネルギーまで）」にするのが推奨です（計算条件）")
+    if kind == "ri" and P["negs"] not in (1, 2):
+        warnings.append("放射性物質の線源では、電子・光子の計算を「1: EGS5」にするのが推奨です（計算条件）")
+    return L
+
+
+def unit_label(tally_type, unit, per_second=False):
+    u = UNIT_LABELS.get(tally_type, {}).get(unit)
+    return u.replace("/source", "/s") if u and per_second else u
+
+
 def generate(project, mode="run"):
     """
     mode:
@@ -665,6 +784,7 @@ def generate(project, mode="run"):
     P = v["params"]
     bodies, world = v["bodies"], v["world"]
     cellno = _cell_numbers(bodies)
+    per_second = v["kind"] in srckinds.PER_SECOND
 
     icntl = {"run": 0, "gshow": 7, "3dshow": 11}[mode]
     L += ["[ Title ]", v["title"], ""]
@@ -673,55 +793,21 @@ def generate(project, mode="run"):
           f" maxcas   = {P['maxcas']:>11}     # (D=10) number of particles per one batch",
           f" maxbch   = {P['maxbch']:>11}     # (D=10) number of batches"]
     if P["negs"] != -1:
-        L.append(f" negs     = {P['negs']:>11}     # (D=-1) -1:original photon 0:off 1:EGS5")
+        L.append(f" negs     = {P['negs']:>11}     # (D=-1) -1:original photon 0:off 1:EGS5{' 2:EGS5(HE)' if P['negs'] == 2 else ''}")
     if P["e_mode"]:
         L.append(f" e-mode   = {P['e_mode']:>11}     # (D=0) event generator mode")
     if P["rseed"]:
         L.append(f" rseed    = {fmt(P['rseed']):>11}     # (D=0) initial random seed")
     if P["emin_n"] != 1e-10:
         L.append(f" emin(2)  = {fmt(P['emin_n']):>11}     # cut-off energy of neutron [MeV]")
+    if v["kind"] == "cosmic":
+        fast = [] if v["sources"][0]["cosmic"]["detail"] else srckinds.COSMIC_FAST
+        for key, val, note in srckinds.COSMIC_PARAMS + fast:
+            L.append(f" {key:<8} = {val:>11}     # {note}")
     L.append(f" file(6)  = {'phits.out':>11}     # (D=phits.out) summary output")
     L.append("")
 
-    # ---- [Source]
-    L.append("[ Source ]")
-    zplanes = _source_z_planes(bodies, None)
-    multi = len(v["sources"]) > 1
-    if multi:
-        L.append("  totfact = 1.0")
-    for k, s in enumerate(v["sources"]):
-        if multi:
-            L.append(f"<source> = {fmt(s['ratio'])}")
-        L.append(f"   s-type = {s['s_type']:>5}             # source shape")
-        L.append(f"     proj = {s['proj']:<16}  # kind of incident particle")
-        # 面にちょうど乗る面線源は 0.001 cm ずらす（crucial_notice）
-        if s["s_type"] in (1, 2, 13) and s["z0"] == s["z1"] and s["z0"] in zplanes:
-            shift = -0.001 if (not isinstance(s["dir"], str) and s["dir"] >= 0) else 0.001
-            s["z0"] = s["z1"] = s["z0"] + shift
-            warnings.append(f"線源 {k + 1} が境界面 z={fmt(s['z0'] - shift)} に乗っていたので "
-                            f"{shift:+g} cm ずらしました")
-        for key in S_TYPES[s["s_type"]]:
-            L.append(f"   {key:>6} = {fmt(s[key]):<16}  # [cm]")
-        d = s["dir"]
-        L.append(f"      dir = {d if isinstance(d, str) else fmt(d):<16}  # direction cosine to +z (all: isotropic)")
-        if "dom" in s:
-            L.append(f"      dom = {fmt(s['dom']):<16}  # solid angle [deg]")
-        e = s["energy"]
-        if e["mode"] == "mono":
-            L.append(f"       e0 = {fmt(e['e0']):<16}  # energy [MeV or MeV/n]")
-        elif e["mode"] == "gauss":
-            L += [f"   e-type = 2                 # gaussian energy distribution",
-                  f"      eg0 = {fmt(e['eg0']):<16}  # center [MeV]",
-                  f"      eg1 = {fmt(e['eg1']):<16}  # FWHM [MeV]",
-                  f"      eg2 = {fmt(e['eg2']):<16}  # lower cut [MeV]",
-                  f"      eg3 = {fmt(e['eg3']):<16}  # upper cut [MeV]"]
-        else:
-            L += ["   e-type = 1                 # histogram (lower edge, weight)",
-                  f"       ne = {len(e['bins'])}"]
-            for lo, w in e["bins"]:
-                L.append(f"            {fmt(lo)}  {fmt(w)}")
-            L.append(f"            {fmt(e['emax'])}")
-    L.append("")
+    L += _source_section(v, warnings)
 
     # ---- [Material]
     used = sorted({b["mat"] for b in bodies if b["mat"]})
@@ -772,18 +858,20 @@ def generate(project, mode="run"):
     files = []
     if mode == "run":
         for k, t in enumerate(v["tallies"]):
-            block, fn = _tally_block(t, k, bodies, cellno, warnings, P)
+            block, fn = _tally_block(t, k, bodies, cellno, warnings, P, v["kind"])
             L += block
             files.append({"file": fn, "type": t["type"], "axis": t["axis"],
-                          "unit": UNIT_LABELS[t["type"]].get(t["unit"]), "index": k})
+                          "unit": unit_label(t["type"], t["unit"], per_second), "index": k})
+            if t["mesh"] == "reg":
+                files[-1]["regs"] = [next(b["name"] for b in bodies if b["id"] == x) for x in t["reg"]]
         if not v["tallies"]:
             # T-Track は必ず 1 つ入れる（crucial_notice）
             t = _validate_tally({"type": "t-track", "mesh": "xyz", "axis": "xz"},
-                                0, {}, v["geo_box"])
-            block, fn = _tally_block(t, 0, bodies, cellno, warnings)
+                                0, {}, v["geo_box"], emax_default=1e8 if v["kind"] == "cosmic" else 1e3)
+            block, fn = _tally_block(t, 0, bodies, cellno, warnings, P, v["kind"])
             L += block
             files.append({"file": fn, "type": "t-track", "axis": "xz",
-                          "unit": UNIT_LABELS["t-track"][1], "index": 0})
+                          "unit": unit_label("t-track", 1, per_second), "index": 0})
             warnings.append("タリーが無いので既定の [T-Track] (xz) を追加しました")
     elif mode == "gshow":
         views = (v.get("geom_check") or {}).get("views") or ["xz", "xy"]
@@ -799,9 +887,15 @@ def generate(project, mode="run"):
 
     L.append("[ End ]")
     text = "\n".join(L) + "\n"
-    for line in text.splitlines():
-        if len(line) > 200:
-            raise BadRequest("入力ファイルの行が 200 文字を超えました（PHITS の制限）")
+    if mode == "run" and v["extra"]:
+        from . import extra
+        text, more, notes = extra.merge(text, v["extra"])
+        warnings += notes
+        for f in more:
+            unit = (f["unit"] or "").replace("/source", "/s") if per_second else f["unit"]
+            files.append({**f, "unit": unit, "index": len(files), "extra": True})
+    if not v["extra"] and any(len(line) > 200 for line in text.splitlines()):
+        raise BadRequest("入力ファイルの行が 200 文字を超えました（PHITS の制限）")
     tally_boxes = []
     for t in v["tallies"]:
         if t["mesh"] == "xyz":
@@ -815,6 +909,7 @@ def generate(project, mode="run"):
             tally_boxes.append(None)
     meta = {"warnings": warnings, "files": files, "world": world, "geo_box": v["geo_box"],
             "tally_boxes": tally_boxes, "sources": v["sources"],
+            "per_second": per_second,
             "maxbch": P["maxbch"], "maxcas": P["maxcas"], "omp": v["omp"],
             "cells": {b["id"]: cellno[b["id"]] for b in bodies}}
     return text, meta
@@ -839,10 +934,22 @@ def _e_lines(e):
             f"       ne = {e['n']:<14}   # number of e-mesh points"]
 
 
-def _tally_block(t, k, bodies, cellno, warnings, P=None):
+def _deposit2_lines(t, fn):
+    e = t["e"]
+    L = []
+    for i in (1, 2):
+        L += [f"  e{i}-type =    2            # energy deposited in detector {i}, linear mesh",
+              f"     emin = {fmt(e['min'])}", f"     emax = {fmt(e['max'])}", f"       ne = {e['n']}"]
+    return L + ["     part = all", "     unit =    1", "     axis =  e12             # detector 1 x detector 2",
+                "  2d-type =    4             # table of (e1, e2, number, r.err)",
+                f"     file = {fn}", "   epsout =    0", ""]
+
+
+def _tally_block(t, k, bodies, cellno, warnings, P, kind="beam"):
     tt, mesh, axis = t["type"], t["mesh"], t["axis"]
     fn = f"t{k + 1}_{tt[2:]}_{axis}.out"
-    L = ["[ " + {"t-track": "T-Track", "t-deposit": "T-Deposit", "t-cross": "T-Cross"}[tt] + " ]"]
+    per_second = kind in srckinds.PER_SECOND
+    L = [f"[ {TALLY_NAMES[tt]} ]"]
     if t["title"]:
         L.append(f"    title = {t['title']}")
     L.append(f"     mesh =  {mesh:<14}  # mesh type")
@@ -863,16 +970,24 @@ def _tally_block(t, k, bodies, cellno, warnings, P=None):
                 vol = body_volume(by_id[b])
                 L.append(f"    {n + 1:<6} {cellno[b]:<8} {vol:.6e}")
             warnings.append(f"タリー {k + 1}: 体積は形状単体の値です（重なりで削られた分は考慮していません）")
+    needs_event = P["negs"] not in (1, 2) and not P["e_mode"]
+    if tt == "t-deposit2":
+        if needs_event:
+            warnings.append(f"タリー {k + 1}: 同時計数は e-mode=2 か EGS（negs=1/2）で使うのが推奨です")
+        if kind == "ri":
+            warnings.append(f"タリー {k + 1}: 放射性物質の線源は放射線を 1 本ずつ別々に飛ばすので、"
+                            "1 回の崩壊で同時に出る 2 本（Co-60 の 2 本のガンマ線など）の同時計数は数えられません")
+        return L + _deposit2_lines(t, fn), fn
     if "e" in t:
         L += _e_lines(t["e"])
     if tt == "t-deposit":
         L.append(f"   output = {t['output']:<14}   # {'deposit energy distribution' if t['output'] == 'deposit' else 'dose'}")
-        if t["output"] == "deposit" and P and P["negs"] != 1 and not P["e_mode"]:
+        if t["output"] == "deposit" and needs_event:
             warnings.append(f"タリー {k + 1}: 波高分布（output=deposit）は e-mode=1/2 か EGS（negs=1）で使うのが推奨です")
     if tt == "t-cross":
         L.append(f"   output = {t['output']}")
     L.append(f"     part = {' '.join(t['part'])}")
-    L.append(f"     unit = {t['unit']:>4}             # {UNIT_LABELS[tt].get(t['unit'], '')}")
+    L.append(f"     unit = {t['unit']:>4}             # {unit_label(tt, t['unit'], per_second)}")
     L.append(f"     axis = {axis:>4}             # axis of output")
     L.append(f"     file = {fn}")
     if t["gshow"] and mesh == "xyz" and axis in ("xy", "yz", "xz"):

@@ -144,18 +144,24 @@ export class View3D {
   }
 
   _source(s) {
+    if (!s.s_type) return;
     const st = Number(s.s_type);
     const c = new THREE.Vector3(Number(s.x0) || 0, Number(s.y0) || 0, Number(s.z0) || 0);
     if (st === 2) c.set((Number(s.x0) + Number(s.x1)) / 2, (Number(s.y0) + Number(s.y1)) / 2, Number(s.z0));
     const size = this._size || 10;
     if (s.dir === "all" || st === 9) {
       const g = new THREE.SphereGeometry(Math.max(size * 0.01, st === 9 ? Number(s.r2) || 0 : 0), 16, 12);
-      const m = new THREE.MeshBasicMaterial({ color: 0xa02a20, wireframe: true, transparent: true, opacity: 0.6 });
+      const m = new THREE.MeshBasicMaterial({ color: 0xa02a20, wireframe: true, transparent: true, opacity: s.kind === "cosmic" ? 0.12 : 0.6 });
       const mesh = new THREE.Mesh(g, m); mesh.position.copy(c); this.group.add(mesh);
+      if (s.kind === "cosmic") {   // 空（+z）から降る向き
+        const r = Number(s.r2) || size;
+        this.group.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, -1), c.clone().setZ(c.z + r), r * 0.35, 0xa02a20, r * 0.1, r * 0.06));
+      }
       return;
     }
     const cz = Number(s.dir);
-    const dir = new THREE.Vector3(Math.sqrt(Math.max(0, 1 - cz * cz)), 0, cz).normalize();
+    const sz = Math.sqrt(Math.max(0, 1 - cz * cz)), phi = (Number(s.phi) || 0) * Math.PI / 180;
+    const dir = new THREE.Vector3(sz * Math.cos(phi), sz * Math.sin(phi), cz).normalize();
     this.group.add(new THREE.ArrowHelper(dir, c, size * 0.25, 0xa02a20, size * 0.04, size * 0.025));
   }
 

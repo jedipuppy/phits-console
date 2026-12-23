@@ -1,0 +1,114 @@
+{
+  "label": "宇宙線の同時計数（シンチレータ 2 枚）",
+  "note": "東京の地上で、5 cm 角・厚さ 1 cm のシンチレータを 5 cm あけて上下に置く。両方が同時に鳴る回数を数える（ミューオンのみ）",
+  "project": {
+    "title": "Cosmic-ray coincidence of two scintillators",
+    "parameters": {
+      "maxcas": 20000,
+      "maxbch": 10,
+      "negs": 2,
+      "e_mode": 2,
+      "rseed": 0,
+      "omp": 0
+    },
+    "sources": [
+      {
+        "kind": "cosmic",
+        "parts": [
+          "muon+",
+          "muon-"
+        ],
+        "cosmic": {
+          "place": "tokyo",
+          "lat": 35.7,
+          "lon": 139.7,
+          "alt": 0,
+          "env": 2,
+          "year": 2025,
+          "month": 1,
+          "day": 1
+        }
+      }
+    ],
+    "materials": [
+      {
+        "id": 1,
+        "lib": "plastic_scint",
+        "density": 1.032,
+        "color": "#7fb2f0",
+        "name": "plastic_scint"
+      }
+    ],
+    "bodies": [
+      {
+        "id": "b1",
+        "name": "upper scintillator",
+        "type": "RPP",
+        "p": [
+          -2.5,
+          2.5,
+          -2.5,
+          2.5,
+          2.5,
+          3.5
+        ],
+        "mat": 1
+      },
+      {
+        "id": "b2",
+        "name": "lower scintillator",
+        "type": "RPP",
+        "p": [
+          -2.5,
+          2.5,
+          -2.5,
+          2.5,
+          -3.5,
+          -2.5
+        ],
+        "mat": 1
+      }
+    ],
+    "tallies": [
+      {
+        "type": "t-deposit2",
+        "mesh": "reg",
+        "axis": "e12",
+        "reg": [
+          "b1",
+          "b2"
+        ],
+        "part": [
+          "all"
+        ],
+        "unit": 1,
+        "e": {
+          "max": 20,
+          "n": 40
+        }
+      },
+      {
+        "type": "t-track",
+        "mesh": "xyz",
+        "axis": "xz",
+        "part": [
+          "muon+",
+          "muon-"
+        ],
+        "unit": 1,
+        "auto_range": true,
+        "gshow": 1,
+        "e": {
+          "scale": "lin",
+          "min": 0,
+          "max": 100000000.0,
+          "n": 1
+        }
+      }
+    ],
+    "world": {
+      "auto": true,
+      "margin": 2
+    }
+  }
+}

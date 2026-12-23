@@ -1,7 +1,7 @@
 // PHITS Console — フロントエンド本体
 import { Editor2D, fmtNum } from "./geom/editor2d.js";
 import { AX, BODY_TYPES, PARAM_HELP, VIEWS, bbox, mirror, unionBox, validBody, volume } from "./geom/shapes.js";
-import { el, energyUnit, numInput, renderMaterials, renderParams, renderPresets, renderSource, renderTallies } from "./forms.js";
+import { cellText, el, energyUnit, numInput, renderMaterials, renderParams, renderPresets, renderSource, renderTallies } from "./forms.js";
 import { CMAP_NAMES, Chart1D, Heatmap, blockToSeries, fmtE } from "./plots.js";
 
 const API = "";   // 画面を配ったサーバ自身。ほかの場所のページからの要求はサーバが断る
@@ -30,7 +30,7 @@ function defaultProject() {
 const S = {
   schema: null, env: null, presets: [],
   project: null,
-  sel: null, selTally: 0,
+  sel: null, selTally: 0, selSource: 0, kindStash: {},
   undo: [], redo: [], txn: null,
   preview: null, previewOk: false,
   raw: { on: false, ok: false, meta: null, name: "phits.inp" },   // 直接編集モード（UI の設定を使わず、テキストをそのまま実行）
@@ -157,9 +157,26 @@ const ctx = {
   toast,
   tallyFile: k => S.preview?.meta?.files?.[k]?.file,
   defaultEmax: () => {
+    if (S.project.sources[0]?.kind === "cosmic") return 1e8;   // 宇宙線のミューオンは 1e8 MeV まで
     const e = S.project.sources[0]?.energy || {};
     const E = Number(e.e0 ?? e.eg3 ?? e.emax ?? 1000);
     return Math.max(10, Math.pow(10, Math.ceil(Math.log10(E * 1.2))));
+  },
+  // 線源の種類を変えたときに、合う計算条件へそろえる
+  suggestPhysics: (kind, old) => {
+    const pr = S.project.parameters;
+    // エネルギーを分けないタリーは、新しい線源の上限まで数える
+    for (const t of S.project.tallies) if (t.e?.n === 1 && t.e.scale === "lin") t.e.max = ctx.defaultEmax();
+    if (kind === "beam") {
+      if (old) { pr.negs = old.negs; pr.e_mode = old.e_mode; renderParams(ctx, $("#pParams")); }
+      return;
+    }
+    const negs = kind === "cosmic" ? 2 : 1;
+    if (pr.negs === negs && (kind !== "cosmic" || pr.e_mode === 2)) return;
+    pr.negs = negs;
+    if (kind === "cosmic") pr.e_mode = 2;
+    renderParams(ctx, $("#pParams"));
+    toast(kind === "cosmic" ? "計算条件も宇宙線に合わせました（negs = 2、e-mode = 2）" : "計算条件も放射性物質に合わせました（negs = 1）");
   },
   freezeTallyRange: k => {
     const box = S.preview?.meta?.tally_boxes?.[k];
@@ -186,7 +203,7 @@ function loadProject(p, label) {
   S.project = structuredClone(p);
   const d = defaultProject();
   for (const k of ["parameters", "sources", "materials", "tallies", "world"]) if (!S.project[k]) S.project[k] = d[k];
-  S.sel = null; S.selTally = 0;
+  S.sel = null; S.selTally = 0; S.selSource = 0; S.kindStash = {};
   renderAll();
   editor.fit();
   S.view3d && S.view3d.fit();
@@ -233,7 +250,9 @@ const editor = new Editor2D($("#cv2d"), {
   extras: () => ({
     world: S.preview?.meta?.world || null,
     tallyBoxes: (S.preview?.meta?.tally_boxes || []).map((b, k) => ({ box: b, active: k === S.selTally, label: `#${k + 1} ${S.project.tallies[k]?.type || ""}` })),
-    sources: S.project.sources,
+    // 宇宙線の球は大きさを自動で決めるので、サーバの答えから描く
+    sources: S.project.sources.map((s, i) => s.kind === "cosmic" ? { ...(S.preview?.meta?.sources?.[i] || {}), kind: "cosmic", proj: "宇宙線" }
+      : s.kind === "ri" ? { ...s, proj: s.nuclide } : s),
   }),
   create: createFromTool,
   focusProps: id => { S.sel = id; renderProps(); const f = $("#props input"); f && f.focus(); },
@@ -317,7 +336,8 @@ function createFromTool(tool, { h0, v0, h1, v1, view, slice, shift }) {
 
 function placeSource({ h0, v0, h1, v1, view }) {
   begin();
-  const s = S.project.sources[0];
+  const s = S.project.sources[S.selSource] || S.project.sources[0];
+  if (s.kind === "cosmic") { cancelTxn(); toast("宇宙線は図形全体に降らせるので、線源の位置はありません", true); return; }
   const st = Number(s.s_type);
   const dh = h1 - h0, dv = v1 - v0;
   const set = (axis, val) => {
@@ -569,6 +589,7 @@ async function runPreview() {
         $("#inpPreview").textContent = r.input;
         for (const w of r.meta.warnings) msgs.append(el("div", { class: "msg warn" }, w));
       }
+      $$("[data-cells]").forEach(x => { x.textContent = cellText(S); });
       $$("[data-tfile]").forEach(x => { x.textContent = r.meta.files?.[Number(x.dataset.tfile)]?.file || ""; });
     } else {
       S.previewOk = false;
@@ -770,10 +791,20 @@ async function pollLog() {
 // ---- スイープ
 function sweepParams() {
   const out = [];
-  const s = S.project.sources[0];
-  if (s.energy?.mode === "mono") out.push(["sources.0.energy.e0", `線源エネルギー e0 [${energyUnit(s.proj)}]（現在 ${s.energy.e0}）`]);
-  if (s.energy?.mode === "gauss") out.push(["sources.0.energy.eg0", `線源の中心エネルギー eg0（現在 ${s.energy.eg0}）`]);
-  out.push(["sources.0.proj", `入射粒子 proj（現在 ${s.proj}）`]);
+  S.project.sources.forEach((s, i) => {
+    const who = S.project.sources.length > 1 ? `線源 ${i + 1} の ` : "";
+    if (s.kind === "cosmic") {
+      out.push([`sources.${i}.cosmic.alt`, `高度 [km]（現在 ${s.cosmic.alt}）`], [`sources.${i}.cosmic.lat`, `緯度（現在 ${s.cosmic.lat}）`]);
+      return;
+    }
+    if (s.kind === "ri") {
+      out.push([`sources.${i}.nuclide`, `${who}核種（現在 ${s.nuclide}）`], [`sources.${i}.activity`, `${who}放射能 [Bq]（現在 ${s.activity}）`]);
+    } else {
+      if (s.energy?.mode === "mono") out.push([`sources.${i}.energy.e0`, `${who}線源エネルギー e0 [${energyUnit(s.proj)}]（現在 ${s.energy.e0}）`]);
+      if (s.energy?.mode === "gauss") out.push([`sources.${i}.energy.eg0`, `${who}線源の中心エネルギー eg0（現在 ${s.energy.eg0}）`]);
+      out.push([`sources.${i}.proj`, `${who}入射粒子 proj（現在 ${s.proj}）`]);
+    }
+  });
   S.project.bodies.forEach((b, i) => {
     BODY_TYPES[b.type].params.forEach((k, j) => out.push([`bodies.${i}.p.${j}`, `${b.name || b.id} の ${k}（現在 ${b.p[j]}）`]));
     out.push([`bodies.${i}.mat`, `${b.name || b.id} の材料番号（現在 ${b.mat}）`]);
@@ -991,7 +1022,7 @@ async function openResult(name, quiet) {
   if (r.tally_files?.length) {
     box.append(el("h3", {}, "インタラクティブ表示"));
     const pb = el("div", { class: "plotbox" });
-    const sel = el("select", {}, ...r.tally_files.map(f => el("option", { value: f.file }, `${f.file}  (${f.type}, ${f.axis}, ${f.unit || ""})`)));
+    const sel = el("select", {}, ...r.tally_files.map(f => el("option", { value: f.file }, `${f.file}  (${[f.type, f.axis, f.unit].filter(Boolean).join(", ")})`)));
     pb.append(el("div", { class: "plot-controls" }, el("label", {}, "タリー ", sel)));
     const area = el("div");
     pb.append(area);
@@ -1064,9 +1095,43 @@ async function showTally(name, file, area) {
   const draw = () => {
     const blk = d.blocks[Number(page.value)];
     body.replaceChildren();
+    if (blk.coincidence) drawCoincidence(blk, S.runs.find(r => r.name === name)?.tally_files?.find(f => f.file === file), body);
     if (blk.kind === "2d") draw2d(blk, body); else draw1d(blk, body);
   };
   page.addEventListener("change", draw);
+  draw();
+}
+
+// 同時計数の数え上げ。T-Deposit2 の表を、しきい値以上のビンで足す（誤差はビンごとに独立として合成）
+function drawCoincidence(blk, info, body) {
+  const [n1, n2] = info?.regs || ["検出器 1", "検出器 2"];
+  const perSec = /\/s$/.test(info?.unit || "");
+  const edges = blk.e1.filter((v, i) => i > 0 && i < 40 && blk.e2.includes(v));
+  if (!edges.length) return;
+  const def = edges.reduce((a, b) => Math.abs(b - 0.5) < Math.abs(a - 0.5) ? b : a);
+  const thr = el("select", {}, ...edges.map(v => el("option", { value: v, selected: v === def }, `${fmtE(v)} MeV`)));
+  const out = el("dl", { class: "kv coincidence", "aria-live": "polite" });
+  const sum = (a, b) => {
+    let v = 0, e2 = 0;
+    blk.z.forEach((row, j) => row.forEach((q, i) => { if (blk.e1[i] >= a && blk.e2[j] >= b) { v += q; e2 += (q * blk.err[j][i]) ** 2; } }));
+    return [v, Math.sqrt(e2)];
+  };
+  const text = ([v, e]) => {
+    if (!v) return "0（この粒子数では 1 回も起きませんでした。粒子数を増やしてください）";
+    // 誤差の 1 桁目までで丸めて、桁をそろえる
+    const digits = Math.max(0, -Math.floor(Math.log10(e)));
+    const pm = v >= 1e-4 && digits < 8 ? `${v.toFixed(digits)} ± ${e.toFixed(digits)}` : `${v.toExponential(2)} ± ${e.toExponential(0)}`;
+    const main = `${pm} ${perSec ? "回 / 秒" : "回（線源 1 個あたり）"}`;
+    return perSec ? `${main}  ＝ 1 時間に約 ${fmtE(Number((v * 3600).toPrecision(3)))} 回` : main;
+  };
+  const draw = () => {
+    const t = Number(thr.value);
+    out.replaceChildren(el("dt", {}, "両方が同時に鳴る"), el("dd", {}, el("strong", {}, text(sum(t, t)))),
+      el("dt", {}, `${n1} が鳴る`), el("dd", {}, text(sum(t, -1))), el("dt", {}, `${n2} が鳴る`), el("dd", {}, text(sum(-1, t))));
+  };
+  thr.addEventListener("change", draw);
+  body.append(el("div", { class: "plot-controls" }, el("label", {}, "しきい値（これ以上のエネルギーで「鳴った」とみなす） ", thr)), out,
+    el("p", { class: "small muted" }, "下の図は、横が検出器 1、縦が検出器 2 に落としたエネルギーです。"));
   draw();
 }
 

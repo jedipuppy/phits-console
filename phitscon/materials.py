@@ -6,7 +6,9 @@ comp は PHITS の [Material] にそのまま並べる (元素, 比) の組。
 density は g/cm^3。[Cell] には -density として書く。
 
 出典:
-  水・ポリエチレン・PMMA・NaI など単純な化合物は化学式から。
+  水・ポリエチレン・PMMA・シンチレータなど単純な化合物は化学式から。
+  シンチレータと石英の密度は PHITS 付属の predefined_material と同じ値。
+  砂の密度は乾いた砂のおよその値（詰まり方で変わる）。
   空気・コンクリート・軟組織・骨は NIST / PNNL-15870 Rev.1 の質量組成を丸めたもの。
 """
 
@@ -35,6 +37,14 @@ LIBRARY = {
                  "comp": [["C", 5], ["H", 8], ["O", 2]], "color": "#cfe7e0"},
     "silicon":  {"label": "シリコン (Si)", "density": 2.33, "comp": [["Si", 1]], "color": "#7b8aa6"},
     "nai":      {"label": "NaI", "density": 3.667, "comp": [["Na", 1], ["I", 1]], "color": "#b9a8d8"},
+    "plastic_scint": {"label": "プラスチックシンチレータ (C9H10)", "density": 1.032,
+                      "comp": [["C", 9], ["H", 10]], "color": "#7fb2f0"},
+    "csi":      {"label": "CsI（シンチレータ）", "density": 4.51, "comp": [["Cs", 1], ["I", 1]], "color": "#a7c4a0"},
+    "bgo":      {"label": "BGO（シンチレータ）", "density": 7.13,
+                 "comp": [["Bi", 4], ["Ge", 3], ["O", 12]], "color": "#d9c27a"},
+    "quartz":   {"label": "石英 (SiO2)", "density": 2.32, "comp": [["Si", 1], ["O", 2]], "color": "#d8cfe0"},
+    "sand":     {"label": "砂 (SiO2、すき間を含む)", "density": 1.6, "comp": [["Si", 1], ["O", 2]], "color": "#dcc48e"},
+    "ice":      {"label": "氷 (H2O)", "density": 0.917, "comp": [["H", 2], ["O", 1]], "color": "#c9e6f5"},
     "tissue":   {"label": "軟組織 (ICRU)", "density": 1.06,
                  "comp": [["H", -0.102], ["C", -0.143], ["N", -0.034], ["O", -0.708],
                           ["Na", -0.002], ["P", -0.003], ["S", -0.003], ["Cl", -0.002],

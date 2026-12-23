@@ -1,0 +1,123 @@
+{
+  "label": "Cs-137 のガンマ線を NaI で測る",
+  "note": "1000 Bq の Cs-137 を 3 インチ NaI の 5 cm 手前に置く。波高分布（1 秒あたりのカウント数）に 662 keV のピークが出る",
+  "project": {
+    "title": "Cs-137 source and NaI detector",
+    "parameters": {
+      "maxcas": 20000,
+      "maxbch": 5,
+      "negs": 1,
+      "e_mode": 0,
+      "rseed": 0,
+      "omp": 0
+    },
+    "sources": [
+      {
+        "kind": "ri",
+        "nuclide": "Cs-137",
+        "activity": 1000,
+        "parts": [
+          "photon"
+        ],
+        "daughters": true,
+        "s_type": 1,
+        "x0": 0,
+        "y0": 0,
+        "z0": -5,
+        "z1": -5,
+        "r0": 0,
+        "r1": 0,
+        "dir": "all"
+      }
+    ],
+    "materials": [
+      {
+        "id": 1,
+        "lib": "nai",
+        "density": 3.667,
+        "color": "#b9a8d8",
+        "name": "nai"
+      },
+      {
+        "id": 2,
+        "lib": "aluminum",
+        "density": 2.699,
+        "color": "#c9ccd1",
+        "name": "aluminum"
+      }
+    ],
+    "bodies": [
+      {
+        "id": "b1",
+        "name": "Al housing",
+        "type": "RCC",
+        "p": [
+          0,
+          0,
+          -0.1,
+          0,
+          0,
+          7.82,
+          3.91
+        ],
+        "mat": 2
+      },
+      {
+        "id": "b2",
+        "name": "NaI crystal",
+        "type": "RCC",
+        "p": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          7.62,
+          3.81
+        ],
+        "mat": 1
+      }
+    ],
+    "tallies": [
+      {
+        "type": "t-deposit",
+        "mesh": "reg",
+        "axis": "eng",
+        "reg": [
+          "b2"
+        ],
+        "part": [
+          "all"
+        ],
+        "unit": 3,
+        "e": {
+          "scale": "lin",
+          "min": 0,
+          "max": 1.6,
+          "n": 160
+        }
+      },
+      {
+        "type": "t-track",
+        "mesh": "xyz",
+        "axis": "xz",
+        "part": [
+          "photon"
+        ],
+        "unit": 1,
+        "auto_range": true,
+        "gshow": 2,
+        "e": {
+          "scale": "lin",
+          "min": 0,
+          "max": 10,
+          "n": 1
+        }
+      }
+    ],
+    "world": {
+      "auto": true,
+      "margin": 5
+    }
+  }
+}

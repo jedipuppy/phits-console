@@ -286,7 +286,37 @@ export class Editor2D {
     ctx.restore();
   }
 
+  // 線源の向きを画面の横・縦に落とす。奥行き方向（ほぼ点に見える）なら null
+  _dirOnView(s, H, V) {
+    const cz = Number(s.dir), side = s.phi === undefined ? 0 : Math.sqrt(Math.max(0, 1 - cz * cz));
+    const phi = (Number(s.phi) || 0) * Math.PI / 180;
+    const d = [side * Math.cos(phi), side * Math.sin(phi), cz];
+    return Math.hypot(d[H], d[V]) > 0.05 ? [d[H], d[V]] : null;
+  }
+
+  // 宇宙線: 空（+z）がどちらかを、画面の端に固定して示す
+  _sky(view) {
+    const ctx = this.ctx, W = this.W, H = this.H;
+    ctx.setLineDash([]);
+    ctx.font = "600 12px 'Noto Sans JP', sans-serif";
+    // 図形に重なっても読めるよう、下地をつける
+    const text = (t, x, y) => {
+      const w = ctx.measureText(t).width;
+      ctx.save(); ctx.fillStyle = cssVar("--panel", "#fff"); ctx.fillRect(x - w - 5, y - 13, w + 10, 18); ctx.restore();
+      ctx.fillText(t, x, y);
+    };
+    ctx.textAlign = "right";
+    if (view.h === "z") {
+      text("空（真上）", W - 12, 50);
+      this._arrow(W - 12, 66, W - 62, 66);
+    } else if (view.v === "z") {
+      text("空（真上）", W - 34, 50);
+      this._arrow(W - 18, 32, W - 18, 82);
+    } else text("真上から見た図", W - 12, 50);
+  }
+
   _source(s) {
+    if (!s.s_type) return;
     const ctx = this.ctx, view = this.view;
     const H = AX[view.h], V = AX[view.v];
     const col = cssVar("--bad", "#a02a20");
@@ -303,6 +333,7 @@ export class Editor2D {
       const r2 = Number(s.r2) || 0, r1 = Number(s.r1) || 0;
       ctx.setLineDash([4, 3]);
       for (const rr of [r2, r1]) if (rr > 0) { ctx.beginPath(); ctx.arc(this.sx(c[H]), this.sy(c[V]), rr * this.cam.scale, 0, 2 * Math.PI); ctx.stroke(); }
+      if (s.kind === "cosmic") this._sky(view);
       ctx.restore();
       return;
     }
@@ -319,10 +350,9 @@ export class Editor2D {
     const L = 48;
     if (dir === "all") {
       for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; this._arrow(cx, cy, cx + Math.cos(t) * 22, cy + Math.sin(t) * 22); }
-    } else if (view.h === "z" || view.v === "z") {
-      const cz = Number(dir); const sz = Math.sqrt(Math.max(0, 1 - cz * cz));
-      if (view.h === "z") this._arrow(cx, cy, cx + cz * L, cy - sz * L * 0.0 - (Number(s.dom) ? 0 : 0));
-      else this._arrow(cx, cy, cx, cy - cz * L);
+    } else if (this._dirOnView(s, H, V)) {
+      const [a, b] = this._dirOnView(s, H, V);
+      this._arrow(cx, cy, cx + a * L, cy - b * L);
     } else {
       ctx.beginPath(); ctx.arc(cx, cy, 7, 0, 2 * Math.PI); ctx.stroke();
       ctx.beginPath(); ctx.arc(cx, cy, 2, 0, 2 * Math.PI); ctx.fill();

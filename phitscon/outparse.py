@@ -8,6 +8,7 @@ PHITS タリー出力（ANGEL 形式の .out）を JSON 向けの dict にする
                     （1 行目が y0、x は昇順）
   - gshow の境界線: `hb: line ...` の後の `clip:` 座標列（2 点ずつで 1 線分）
   - ページの見出し: データ直後の `'no. = 1, ...'` 行
+  - T-Deposit2 の表: `#  e1  e2  number  r.err` に続く 4 列（axis = e12, 2d-type = 4）
 カラーバー用の hc（`z:` 行の後に来る）は読み飛ばす。
 """
 
@@ -18,6 +19,9 @@ HC_RE = re.compile(
     rf"^hc:\s*y\s*=\s*({NUM})\s+to\s+({NUM})\s+by\s+({NUM})\s*;\s*"
     rf"x\s*=\s*({NUM})\s+to\s+({NUM})\s+by\s+({NUM})", re.I)
 SERIES_RE = re.compile(r"y\(\s*([^),]*?)\s*\)")
+
+
+COINC_RE = re.compile(r"^#\s*e1\s+e2\s+number\s+r\.err", re.I)
 
 
 def _f(s):
@@ -42,6 +46,61 @@ def _count(a, b, d):
     return abs(int(round((b - a) / d))) + 1
 
 
+def _uniform(v):
+    d = v[1] - v[0]
+    return all(abs(b - a - d) <= 1e-3 * d for a, b in zip(v, v[1:]))
+
+
+def _header_edges(lines):
+    """見出しの「data = ( e(i), i = 1, ne + 1 )」に続くビンの境界を、出てくる順に返す。"""
+    out, cur = [], None
+    for line in lines:
+        s = line.strip().lstrip("$").strip()
+        if s.startswith("data = ( e(i)"):
+            cur = []
+            out.append(cur)
+        elif cur is not None and _is_numline(s):
+            cur.extend(_f(v) for v in s.split())
+        else:
+            cur = None
+    return out
+
+
+def _lower_edges(v, edges):
+    """表の e の列 → ビンの下端。PHITS は、等間隔のビンでは中央の値、任意のビンでは下端を書く。"""
+    if edges and len(edges) == len(v) + 1:
+        return edges[:-1]
+    d = v[1] - v[0]
+    if _uniform(v) and abs(v[0] - d / 2) <= 1e-3 * d:
+        return [x - d / 2 for x in v]
+    return v
+
+
+def _coincidence_block(rows, edges=()):
+    """T-Deposit2 の (e1, e2, 値, 相対誤差) の表 → 2D ブロック（横 = 検出器 1）。"""
+    xs, ys = sorted({r[0] for r in rows}), sorted({r[1] for r in rows})
+    if len(xs) < 2 or len(ys) < 2 or len(rows) != len(xs) * len(ys):
+        return None
+    ix, iy = {v: i for i, v in enumerate(xs)}, {v: i for i, v in enumerate(ys)}
+    z = [[0.0] * len(xs) for _ in ys]
+    err = [[0.0] * len(xs) for _ in ys]
+    for a, b, v, e in rows:
+        z[iy[b]][ix[a]], err[iy[b]][ix[a]] = v, e
+    xs = _lower_edges(xs, edges[0] if edges else None)
+    ys = _lower_edges(ys, edges[1] if len(edges) > 1 else None)
+    blk = {"kind": "2d", "coincidence": True, "log": True, "page": None, "z": z, "err": err,
+           "e1": xs, "e2": ys, "nx": len(xs), "ny": len(ys)}
+    for ax, v, n in (("x", xs, 1), ("y", ys, 2)):
+        if _uniform(v):
+            d = v[1] - v[0]
+            blk.update({f"{ax}0": v[0] + d / 2, f"{ax}1": v[-1] + d / 2, f"d{ax}": d,
+                        f"{ax}label": f"Deposit energy in detector {n} [MeV]"})
+        else:           # 幅がそろわないビンは番号で並べる
+            blk.update({f"{ax}0": 1.0, f"{ax}1": float(len(v)), f"d{ax}": 1.0,
+                        f"{ax}label": f"Energy bin number of detector {n}"})
+    return blk
+
+
 def parse(text, max_cells=4_000_000):
     lines = text.splitlines()
     blocks = []
@@ -55,6 +114,16 @@ def parse(text, max_cells=4_000_000):
     while i < n:
         line = lines[i]
         s = line.strip()
+        if COINC_RE.match(s):
+            rows, edges = [], _header_edges(lines[:i])
+            i += 1
+            while i < n and _is_numline(lines[i]) and len(lines[i].split()) == 4:
+                rows.append([_f(v) for v in lines[i].split()])
+                i += 1
+            last = _coincidence_block(rows, edges) if rows else None
+            if last:
+                blocks.append(last)
+            continue
         if s.startswith("#"):
             i += 1
             continue
