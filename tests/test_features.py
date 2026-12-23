@@ -68,10 +68,11 @@ class TestSources(Base):
         self.assertEqual(src["r1"], src["r2"])
 
     def test_cosmic_fast_switch(self):
-        self.assertIn("imuint", inpgen.generate(project([COSMIC]))[0])
+        for key in ("imuint", "imucap"):
+            self.assertRegex(inpgen.generate(project([COSMIC]))[0], rf"(?m)^ *{key} *= *0\b")
         slow = copy.deepcopy(COSMIC)
         slow["cosmic"]["detail"] = True
-        self.assertNotIn("imuint", inpgen.generate(project([slow]))[0])
+        self.assertNotRegex(inpgen.generate(project([slow]))[0], "imuint|imucap")
 
     def test_cosmic_small_radius_warns(self):
         _, meta = inpgen.generate(project([{**COSMIC, "radius": 1}]))

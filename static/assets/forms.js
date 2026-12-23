@@ -194,7 +194,7 @@ function renderNuclide(ctx, root, src, up, redo) {
   const known = !!sc.ri_library[src.nuclide];
   root.append(field("核種", select([...Object.entries(sc.ri_library).map(([k, v]) => [k, `${k}  ${v.label}`]), ["__other", "ほかの核種（名前で指定）"]], known ? src.nuclide : "__other", v => {
     if (v === "__other") src.nuclide = "Co-57";
-    else { src.nuclide = v; src.parts = [...sc.ri_library[v].parts]; }
+    else { src.nuclide = v; src.parts = [...sc.ri_library[v].parts]; src.daughters = sc.ri_library[v].daughters !== false; }
     redo();
   })));
   if (!known) {
@@ -244,8 +244,8 @@ function renderCosmic(ctx, root, src, up, redo) {
   root.append(field("球の半径 [cm]", rad));
   const dt = el("input", { type: "checkbox" }); dt.checked = !!c.detail;
   dt.addEventListener("change", () => { c.detail = dt.checked; up(); });
-  root.append(el("label", { class: "chk small" }, dt, "ミューオンの高エネルギー反応も計算する（遅くなります）"),
-    el("p", { class: "small muted" }, "制動放射・電子対生成・光核反応のことです。小さな検出器ではほとんど影響しません。厚い岩や鉛を通すときは入れてください。"));
+  root.append(el("label", { class: "chk small" }, dt, "ミューオンの細かい反応も計算する（遅くなります）"),
+    el("p", { class: "small muted" }, "制動放射・電子対生成・光核反応と、止まったミューオンの原子核への吸収（捕獲）のことです。小さな検出器ではほとんど影響しません。厚い岩や鉛を通すときや、捕獲で出る中性子・ガンマ線を調べるときは入れてください。"));
 }
 
 // ビーム・放射性物質に共通の、形・位置・向き

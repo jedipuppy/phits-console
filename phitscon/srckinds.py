@@ -25,7 +25,8 @@ RI_LIBRARY = {
     "Na-22": {"label": "ナトリウム22（陽電子と 1.27 MeV）", "parts": ["photon", "positron"]},
     "K-40": {"label": "カリウム40（食品・肥料・人体）", "parts": ["photon", "electron"]},
     "Sr-90": {"label": "ストロンチウム90（ベータ線）", "parts": ["electron"]},
-    "Am-241": {"label": "アメリシウム241（アルファ線と 60 keV）", "parts": ["alpha", "photon"]},
+    "Am-241": {"label": "アメリシウム241（アルファ線と 60 keV）", "parts": ["alpha", "photon"],
+               "daughters": False},   # 娘の Np-237 は半減期 214 万年。足すと光子が 1.6 倍になってしまう
     "Ra-226": {"label": "ラジウム226（子孫核種を含む）", "parts": ["alpha", "photon", "electron"]},
     "Ba-133": {"label": "バリウム133（356 keV など）", "parts": ["photon"]},
     "I-131": {"label": "ヨウ素131（364 keV など）", "parts": ["photon", "electron"]},
@@ -55,7 +56,11 @@ COSMIC_FAST = [
     ("imubrm", "0", "(D=1) muon bremsstrahlung, off for speed"),
     ("imuppd", "0", "(D=1) muon pair production, off for speed"),
     ("imuint", "0", "(D=1) muon photonuclear reaction, off for speed"),
+    ("imucap", "0", "(D=1) muon capture in nucleus, off for speed"),   # 鉛があると、これだけで数十倍かかる
 ]
+
+# 材料に使える元素は U まで。線源の核種（煙感知器の Am-241 など）は、その先も使う
+TRANSURANIC = "Np Pu Am Cm Bk Cf Es Fm".split()
 
 
 def schema():
@@ -75,7 +80,7 @@ def validate_ri(s, k, num, elements):
     what = f"線源 {k + 1}"
     nuc = str(s.get("nuclide") or "").strip()
     m = RI_RE.match(nuc)
-    if not m or m.group(1) not in elements:
+    if not m or m.group(1) not in [*elements, *TRANSURANIC]:
         raise BadRequest(f"{what}: 核種は Cs-137 や Tc-99m のように入れてください")
     return {"nuclide": nuc,
             "activity": num(s.get("activity", 1000), f"{what} の放射能 [Bq]", 1e-6, 1e18),
