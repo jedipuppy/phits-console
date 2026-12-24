@@ -891,7 +891,7 @@ async function refreshEnv() {
   }
 }
 
-const STATUS_LABEL = { queued: ["待ち", ""], running: ["実行中", "run"], post: ["後処理", "run"], done: ["完了", "ok"], failed: ["失敗", "bad"], cancelled: ["中止", "warn"], unknown: ["不明", ""] };
+const STATUS_LABEL = { queued: ["待ち", ""], running: ["実行中", "run"], post: ["後処理", "run"], done: ["完了", "ok"], failed: ["失敗", "bad"], cancelled: ["中止", "warn"], broken: ["記録が壊れています", "warn"], unknown: ["不明", ""] };
 
 function dur(a, b) {
   if (!a) return "";
@@ -947,9 +947,9 @@ function renderRuns() {
 async function loadRunProject(name) {
   try {
     const r = await api(`/api/runs/${encodeURIComponent(name)}`);
-    if (r.raw) {   // 直接編集で実行したものは、設定ではなく入力テキストを読み戻す
+    if (r.raw || !r.project) {   // 直接編集で実行したものと、設定の記録が無い・壊れているものは、入力テキストを読み戻す
       const inp = await api(`/api/runs/${encodeURIComponent(name)}/inp`);
-      enterRaw(inp.text, `${name}.inp`, `${name} の入力ファイルを読み込みました`);
+      enterRaw(inp.text, `${name}.inp`, r.broken.includes("project.json") ? `設定の記録が壊れているので、${name} の入力ファイルを代わりに開きました` : `${name} の入力ファイルを読み込みました`);
     } else {
       if (S.raw.on) leaveRaw();
       loadProject(r.project, `${name} の設定`);
@@ -1001,6 +1001,9 @@ async function openResult(name, quiet) {
     el("dt", {}, "ジオメトリエラー"), el("dd", {}, sm.geometry_errors ?? "–"),
     el("dt", {}, "開始 / 終了"), el("dd", {}, `${localTime(r.started)} → ${localTime(r.finished)}  (${dur(r.started, r.finished)})`)));
   if (r.error) box.append(el("div", { class: "msg bad" }, r.error));
+  const lost = { "job.json": "計算の状態・時間・メモ", "project.json": "画面で決めた設定", "meta.json": "グラフの一覧" };
+  if (r.broken.length) box.append(el("div", { class: "msg warn" }, `この計算の記録（${r.broken.join("、")}）が壊れていて、${r.broken.map(f => lost[f]).join("、")}を読めません。壊れたファイルは上書きせずに残しています。`,
+    r.broken.includes("project.json") ? "「設定をエディタに読込」を押すと、入力ファイルを代わりに開きます。" : "", r.png.length ? "結果の図は、下に出ているものを使えます。" : ""));
   for (const w of r.warnings || []) box.append(el("div", { class: "msg warn" }, w));
   if (r.post?.eps_error) box.append(el("div", { class: "msg warn" }, `eps → png: ${r.post.eps_error}`));
   if (["running", "queued", "post"].includes(r.status)) {
@@ -1066,8 +1069,11 @@ async function openResult(name, quiet) {
   box.append(el("h3", {}, "メモ・タグ"));
   const notes = el("textarea", { class: "notes" }); notes.value = r.notes || "";
   const tags = el("input", { value: (r.tags || []).join(", "), placeholder: "カンマ区切り" });
+  const noSave = r.broken.includes("job.json");
+  notes.disabled = tags.disabled = noSave;
+  if (noSave) notes.placeholder = "記録が壊れているので、メモは保存できません";
   box.append(notes, el("div", { class: "btns" }, el("label", { class: "field inline" }, el("span", {}, "タグ"), tags),
-    el("button", { class: "btn small", onclick: async () => {
+    el("button", { class: "btn small", disabled: noSave, onclick: async () => {
       try { await api(`/api/runs/${encodeURIComponent(name)}/notes`, { body: { notes: notes.value, tags: tags.value.split(",").map(s => s.trim()).filter(Boolean) } }); toast("保存しました"); refreshRuns(); }
       catch (e) { toast(e.message, true); }
     } }, "保存")));

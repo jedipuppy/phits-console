@@ -162,7 +162,7 @@ export function initEasy(host) {
           await renderHistory();
           return;
         }
-      } else if (["failed", "cancelled", "unknown"].includes(r.status)) {
+      } else if (["failed", "cancelled", "broken", "unknown"].includes(r.status)) {
         job.end = true; job.cancelled = r.status === "cancelled"; job.error = r.error || "理由の記録がありません";
       }
     } catch (_) { job.lost = true; wait = 3000; }

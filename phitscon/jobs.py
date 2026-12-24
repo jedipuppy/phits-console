@@ -27,7 +27,8 @@ from pathlib import Path
 
 from . import inpgen, outparse, platform_, rawinp
 from .config import CFG, ROOT
-from .util import BadRequest, dir_size, now_iso, read_json, write_json
+from .util import (BadRequest, BrokenRecord, dir_size, is_broken, now_iso, read_json, read_record,
+                   write_json)
 
 RUNS = CFG["runs_dir"]
 STATE = RUNS / ".console"
@@ -149,7 +150,8 @@ def unique_name(base):
 # ---------------------------------------------------------------- 起動
 
 def _write_job(d, **kw):
-    job = read_json(d / "job.json", {}) or {}
+    """記録に書き足す。壊れていたら BrokenRecord（上書きしない）。"""
+    job = read_record(d / "job.json", {})
     job.update(kw)
     write_json(d / "job.json", job)
     return job
@@ -232,7 +234,7 @@ def read_inp(name):
 
 def _launch(name):
     d = RUNS / name
-    job = read_json(d / "job.json", {}) or {}
+    job = read_record(d / "job.json", {})
     omp = int(job.get("omp") or 0) or CFG["omp_threads"]
     exe = phits_exe(omp)
     cmd = [str(exe)]
@@ -255,8 +257,10 @@ def _launch(name):
     if timeout:
         def _kill():
             if RUNNING.get(name) is proc and proc.poll() is None:
-                _write_job(d, timed_out=True)
-                platform_.kill_tree(proc.pid)
+                try:
+                    _write_job(d, timed_out=True)
+                finally:
+                    platform_.kill_tree(proc.pid)
         t = threading.Timer(timeout, _kill)
         t.daemon = True
         t.start()
@@ -265,10 +269,21 @@ def _launch(name):
 def _pump_queue():
     """LOCK を持った状態で呼ぶ。"""
     while QUEUE and len(RUNNING) < CFG["max_concurrent"]:
-        _launch(QUEUE.pop(0))
+        name = QUEUE.pop(0)
+        try:
+            _launch(name)
+        except BrokenRecord as e:      # 待っている間に記録が壊れた。次の計算へ進む
+            print(f"!! {name}: {e}", file=sys.stderr)
 
 
 def _wait_job(name, proc, log, stdin):
+    try:
+        _finish_job(name, proc, log, stdin)
+    except BrokenRecord as e:      # 計算中に記録が壊れた。結果のファイルは残っている
+        print(f"!! {name}: {e}", file=sys.stderr)
+
+
+def _finish_job(name, proc, log, stdin):
     rc = proc.wait()
     for f in (log, stdin):
         try:
@@ -280,8 +295,10 @@ def _wait_job(name, proc, log, stdin):
         RUNNING.pop(name, None)
         job = read_json(d / "job.json", {}) or {}
         cancelled = job.get("status") == "cancelled"
-        _write_job(d, status="cancelled" if cancelled else "post", exit_code=rc)
-        _pump_queue()
+        try:
+            _write_job(d, status="cancelled" if cancelled else "post", exit_code=rc)
+        finally:
+            _pump_queue()
     if cancelled:
         _write_job(d, finished=now_iso())
         return
@@ -497,8 +514,15 @@ def read_progress(d, job):
 
 def run_info(name, full=False):
     d = RUNS / name
-    job = read_json(d / "job.json", {}) or {}
-    status = job.get("status", "unknown")
+    broken = []
+    try:
+        job = read_record(d / "job.json", {})
+        status = job.get("status", "unknown")
+    except BrokenRecord:
+        job, status = {}, "broken"
+        broken.append("job.json")
+    except OSError:
+        job, status = {}, "unknown"
     if status in ("running",) and name not in RUNNING and not platform_.pid_alive(job.get("pid")):
         status = "done" if (d / "phits.out").exists() and "Program is finished" in \
             (d / "run.log").read_text(encoding="utf-8", errors="replace") else "failed"
@@ -516,10 +540,12 @@ def run_info(name, full=False):
         "progress": read_progress(d, job) if status == "running" else None,
         "png": sorted(p.name for p in d.glob("*.png")),
         "tally_files": meta.get("files", []),
+        "broken": broken,
     }
     if full:
         info["plots"] = sorted(p.name for p in (d / "plots").glob("*")) if (d / "plots").is_dir() else []
         info["project"] = read_json(d / "project.json")
+        broken += [f for f in ("project.json", "meta.json") if is_broken(d / f)]
         info["size_bytes"] = dir_size(d)
         info["omp_threads"] = job.get("omp_threads")
         info["exe"] = job.get("exe")
@@ -578,14 +604,20 @@ def tally_json(name, fn):
 def cancel_run(name):
     d = run_dir(name)
     with LOCK:
-        job = read_json(d / "job.json")
+        proc = RUNNING.get(name)
+        try:
+            job = read_record(d / "job.json", None)
+        except BrokenRecord:
+            if not proc:
+                raise
+            platform_.kill_tree(proc.pid)      # 記録には書けないが、計算は止める
+            return {"ok": True}
         if job is None:
             raise FileNotFoundError(name)
         if name in QUEUE:
             QUEUE.remove(name)
             _write_job(d, status="cancelled", finished=now_iso())
             return {"ok": True, "was": "queued"}
-        proc = RUNNING.get(name)
         pid = proc.pid if proc else job.get("pid")
         if job.get("status") != "running" or not platform_.pid_alive(pid):
             raise BadRequest("実行中ではありません")
@@ -716,7 +748,7 @@ def save_user_preset(label, note, project):
     if not label:
         raise BadRequest("プリセットには名前が要ります")
     inpgen.validate(project)
-    user = read_json(STATE / "presets.json", []) or []
+    user = read_record(STATE / "presets.json", [], list)
     user = [u for u in user if u.get("label") != label]
     user.append({"id": f"user-{int(time.time())}", "label": label,
                  "note": str(note or "")[:120], "project": project})
@@ -727,7 +759,7 @@ def save_user_preset(label, note, project):
 
 
 def delete_user_preset(pid):
-    user = read_json(STATE / "presets.json", []) or []
+    user = read_record(STATE / "presets.json", [], list)
     user = [u for u in user if u.get("id") != pid]
     write_json(STATE / "presets.json", user)
     return {"ok": True}
