@@ -1293,7 +1293,7 @@ function bindUi() {
     editor.invalidate(); S.view3d && S.view3d.update();
   });
 
-  $$("#modeSeg button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  $$("#modeSeg button").forEach(b => b.addEventListener("click", () => chooseMode(b.dataset.mode)));
   window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (["easy", "detail"].includes(h)) setMode(h); });
 
   window.addEventListener("keydown", e => {
@@ -1330,18 +1330,24 @@ let easy = null;
 function setMode(mode) {
   const was = document.body.dataset.mode;
   document.body.dataset.mode = mode;
-  try { localStorage.setItem("phitscon.mode", mode); } catch (_) { /* noop */ }
   $$("#modeSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
   if (was === mode) return;
   if (mode === "easy") { easy && easy.refresh(); return; }
   requestAnimationFrame(() => { editor.resize(); editor.fit(); S.view3d && S.view3d.fit(); });
 }
 
+// 自分で切り替えたときだけ、次に開く画面として覚える。アドレスに #easy などがあれば、それも合わせる
+function chooseMode(mode) {
+  try { localStorage.setItem("phitscon.screen", mode); } catch (_) { /* noop */ }
+  if (["#easy", "#detail"].includes(location.hash)) history.replaceState(null, "", `#${mode}`);
+  setMode(mode);
+}
+
 // 「かんたん」の設定を「くわしい」で開く。いまの設定は「元に戻す」で戻せる
 function openInDetail(project) {
   if (S.raw.on && !confirm("直接編集している入力ファイルを閉じて、この設定を開きますか？")) return;
   if (S.raw.on) leaveRaw();
-  setMode("detail");
+  chooseMode("detail");
   loadProject(project, "「かんたん」の設定");
   window.scrollTo({ top: 0 });
 }

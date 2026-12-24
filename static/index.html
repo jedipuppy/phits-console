@@ -18,12 +18,12 @@
 </head>
 <body>
 <script>
-  // 最初に出す画面。アドレスの #easy / #detail、前回の選択、の順に決める。
-  // どちらも無いときは「かんたん」。前からの設定が残っている人は「くわしい」のまま
+  // 最初に出す画面。アドレスの #easy / #detail、前に自分で切り替えた画面、の順に決める。
+  // どちらも無いときは「くわしい」。（前の版は、開いただけで phitscon.mode に覚えていたので、それは見ない）
   document.body.dataset.mode = (() => {
     const h = location.hash.slice(1);
     if (h === "easy" || h === "detail") return h;
-    try { return localStorage.getItem("phitscon.mode") || (localStorage.getItem("phitscon.project.v1") ? "detail" : "easy"); } catch (_) { return "easy"; }
+    try { return localStorage.getItem("phitscon.screen") === "easy" ? "easy" : "detail"; } catch (_) { return "detail"; }
   })();
 </script>
 

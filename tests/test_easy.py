@@ -119,5 +119,24 @@ class TestAmericium(unittest.TestCase):
         self.assertFalse(srckinds.RI_LIBRARY["Am-241"]["daughters"])   # Np-237 から先は、ほとんど育っていない
 
 
+@unittest.skipUnless(NODE, "node が無いので飛ばす")
+class TestFirstScreen(unittest.TestCase):
+    """index.html の、最初に出す画面を決める短いスクリプト。"""
+
+    def first(self, url_hash="", **saved):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        code = re.search(r"<body>\s*<script>(.*?)</script>", html, re.S).group(1)
+        js = (f"const S = {json.dumps(saved)}, document = {{ body: {{ dataset: {{}} }} }}, location = {{ hash: {json.dumps(url_hash)} }},"
+              f" localStorage = {{ getItem: k => S[k] ?? null }};\n{code}\nprocess.stdout.write(document.body.dataset.mode);")
+        return subprocess.run([NODE, "--input-type=module", "-e", js], capture_output=True, check=True).stdout.decode()
+
+    def test_detail_unless_chosen(self):
+        self.assertEqual(self.first(), "detail")
+        self.assertEqual(self.first(**{"phitscon.mode": "easy"}), "detail")      # 前の版が、開いただけで覚えたもの
+        self.assertEqual(self.first(**{"phitscon.screen": "easy"}), "easy")      # 自分で切り替えたもの
+        self.assertEqual(self.first("#easy"), "easy")
+        self.assertEqual(self.first("#detail", **{"phitscon.screen": "easy"}), "detail")
+
+
 if __name__ == "__main__":
     unittest.main()
