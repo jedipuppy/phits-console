@@ -59,6 +59,8 @@ python server.py            # → http://localhost:8766
 python server.py 8800       # ポート指定
 ```
 
+同じポートで 2 つは起動できない。もう動いているときは、そのアドレスを表示して終わる。
+
 設定を変えるときは `config.example.json` を `config.json` にコピーして編集する（null は自動検出）。
 
 | キー | 意味 |

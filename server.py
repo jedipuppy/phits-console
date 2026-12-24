@@ -11,6 +11,8 @@ numpy / matplotlib / Pillow の入った Python が要る（config.json の plot
 ほかのサイトのページからの要求は phitscon/guard.py で断る。
 """
 
+import errno
+import http.client
 import json
 import os
 import re
@@ -273,6 +275,52 @@ class Server(ThreadingHTTPServer):
             self.address_family = socket.AF_INET6
         super().__init__((host, port), Handler)
 
+    # Windows の SO_REUSEADDR は「同じポートで 2 つ起動できる」という意味になり、
+    # 古いほうの画面が出続けることがある。ひとり占めにして、2 つめは起動の時点で断る。
+    # Linux の SO_REUSEADDR は、止めた直後に起動し直せるようにするだけなので、そのまま使う
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def url_of(host, port):
+    shown = "localhost" if host == "127.0.0.1" else f"[{host}]" if ":" in host else host
+    return f"http://{shown}:{port}"
+
+
+def console_running(host, port):
+    """そのポートで答えるのが、このコンソールかどうか。"""
+    con = http.client.HTTPConnection({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host), port, timeout=3)
+    try:
+        con.request("GET", "/")
+        return (con.getresponse().getheader("Server") or "").startswith("phitscon/")
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        con.close()
+
+
+def open_server(host, port):
+    """待ち受けを始める。ポートがふさがっていたら、どうすればよいかを出して終わる。"""
+    try:
+        return Server(host, port)
+    except OSError as e:
+        if e.errno not in (errno.EADDRINUSE, errno.EACCES):
+            raise
+    other = 8800 if port != 8800 else 8801
+    if console_running(host, port):
+        print(f"PHITS Console は、もう動いています  →  {url_of(host, port)}\n"
+              "  そのまま使うとき : 上のアドレスをブラウザで開いてください\n"
+              "  起動し直すとき   : 先に動いているほうの窓で Ctrl+C を押してから、もう一度起動してください",
+              file=sys.stderr)
+    else:
+        print(f"ポート {port} は使えません。ほかのプログラムが使っているようです\n"
+              f"  番号を変えて起動してください（例: python server.py {other}）", file=sys.stderr)
+    sys.exit(1)
+
 
 def main():
     host, port = CFG["host"], int(CFG["port"])
@@ -288,12 +336,11 @@ def main():
     if host not in ("127.0.0.1", "localhost", "::1"):
         print(f"!! {host} で待ち受けます。認証が無いので、信頼できるネットワークだけで使ってください",
               file=sys.stderr)
+    srv = open_server(host, port)
     for d in (jobs.RUNS, jobs.STATE):
         d.mkdir(parents=True, exist_ok=True)
     env = jobs.env_info()
-    srv = Server(host, port)
-    shown = "localhost" if host == "127.0.0.1" else f"[{host}]" if ":" in host else host
-    print(f"PHITS Console {__version__}  →  http://{shown}:{port}")
+    print(f"PHITS Console {__version__}  →  {url_of(host, port)}")
     print(f"  OS          : {env['os']}")
     print(f"  PHITS       : {env['phits_exe'] or 'NOT FOUND (' + env['phits_path'] + ')'}")
     print(f"  Ghostscript : {env['ghostscript'] or 'NOT FOUND（ANGEL 図の png 化ができません）'}")
