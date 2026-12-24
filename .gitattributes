@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+# 配布されたままの中身を保つ
+static/assets/vendor/** -text

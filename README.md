@@ -52,6 +52,9 @@
 | Ghostscript | eps → png | Windows: `gswin64c`、Linux: `gs` |
 | numpy / matplotlib / Pillow | matplotlib の図、eps の回転 | 無くても計算と ANGEL 図の表示はできる |
 
+画面と 3D プレビューは、インターネットが無くても使える（文字のフォントだけは、つながるときに Google Fonts から読む）。
+3D に使う Three.js 0.169.0 は `static/assets/vendor/` に入れてある（MIT License）。
+
 ## 起動
 
 ```sh

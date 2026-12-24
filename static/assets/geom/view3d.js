@@ -1,6 +1,6 @@
 // 3D プレビュー（Three.js）。半透明のプリミティブ、断面位置に同期するクリップ面、
 // 線源と タリー範囲の表示。重なりの優先関係は描かない（正確な形は 2D と PHITS の図で見る）。
-// Three.js は CDN から読むので、オフラインでは 3D だけ使えない（2D はそのまま動く）。
+// Three.js は assets/vendor/ に入れてあるので、ネットが無くても使える。
 
 import { AX, VIEWS, bbox, norm, validBody } from "./shapes.js";
 

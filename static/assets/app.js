@@ -1345,7 +1345,7 @@ async function init3d() {
   const ok = await loadThree();
   if (!ok) {
     $("#threeMsg").hidden = false;
-    $("#threeMsg").textContent = "Three.js を読み込めなかったので 3D プレビューは使えません（オフライン？）。2D 編集はそのまま使えます。";
+    $("#threeMsg").textContent = "Three.js を読み込めなかったので 3D プレビューは使えません。2D 編集はそのまま使えます。";
     return;
   }
   S.view3d = new View3D($("#three"), {
