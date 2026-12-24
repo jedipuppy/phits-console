@@ -268,6 +268,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # 既定の 5 では、画面を開いたときの読みこみが重なると断られ、画面が途中で止まることがある
+    request_queue_size = 128
 
     def __init__(self, host, port):
         self.bind_host = host

@@ -69,6 +69,15 @@ class StartCase(unittest.TestCase):
         self.assertIn(f"ポート {port} は使えません", msg)
         self.assertIn("python server.py 8800", msg)
 
+    def test_many_connections_at_once(self):
+        srv = server.Server(HOST, 0)          # まだ応えない状態で、続けてつなぐ
+        self.addCleanup(srv.server_close)
+        for _ in range(40):
+            s = socket.socket()
+            self.addCleanup(s.close)
+            s.settimeout(5)
+            s.connect(srv.server_address)
+
     def test_restart_right_after_stop(self):
         port, stop = self.start()
         for _ in range(5):
